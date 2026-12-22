@@ -75,15 +75,11 @@ the crowd network, the map data — belongs to other parties.
 
 ## Screenshots
 
-Tracking a few tags in Ho Chi Minh City. **Map locations are blurred and the Google account is hidden here for privacy** — the app itself shows them in full.
+A few tags tracked around Ho Chi Minh City. *(The Google account email is hidden for privacy.)*
 
-| Tags & per-tag zones | Alerts (geofence + read errors) | Settings |
-|:---:|:---:|:---:|
-| ![Tag list with per-tag zone states](docs/screenshots/cards.jpg) | ![Alert feed](docs/screenshots/alerts.jpg) | ![Settings screen](docs/screenshots/settings.jpg) |
-
-| Live map — all tags & zones | Route history for one tag |
-|:---:|:---:|
-| ![Map overview, locations blurred](docs/screenshots/map-overview.jpg) | ![Route history, locations blurred](docs/screenshots/map-route.jpg) |
+| Tags & zones | Alerts | Settings | Map — all tags | Route history |
+|:---:|:---:|:---:|:---:|:---:|
+| ![Tags and zones](docs/screenshots/cards.jpg) | ![Alerts](docs/screenshots/alerts.jpg) | ![Settings](docs/screenshots/settings.jpg) | ![Map, all tags](docs/screenshots/map-overview.jpg) | ![Route history](docs/screenshots/map-route.jpg) |
 
 <a id="donate"></a>
 
