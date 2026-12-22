@@ -43,9 +43,9 @@ Nova API **không** trả vị trí ngay trong câu trả lời HTTP. App gửi 
 ```mermaid
 sequenceDiagram
     autonumber
-    participant UI as WebView (app.js)
-    participant KT as Kotlin (Py)
-    participant PY as Python (core.py)
+    participant UI as WebView · app.js
+    participant KT as Kotlin · Py
+    participant PY as Python · core.py
     participant NOVA as Google Nova API
     participant FCM as Google FCM
     UI->>KT: call('run_cycle', tag)
