@@ -73,6 +73,8 @@ alert**. Find Hub's built-in "Notify when left behind" only fires when a tag sep
 from your phone, not when it leaves a fixed place. Everything else — the tag hardware,
 the crowd network, the map data — belongs to other parties.
 
+<a id="donate"></a>
+
 ## ☕ Buy me a coffee · Mời mình ly cà phê
 
 This is free and open source (GPL-3.0): reuse it, fork it, even ship a commercial version
