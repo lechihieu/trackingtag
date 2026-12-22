@@ -1,1 +1,138 @@
-# trackingtag
+# trackingtag — Finder Tag
+
+An Android app that tracks several Bluetooth location tags (e.g. UGREEN FineTrack)
+through **Google Find Hub**, and — unlike Find Hub itself — raises an alert when a
+specific tag **leaves a fixed safe zone** (a per-tag geofence), not only when it
+gets separated from your phone.
+
+> **TL;DR (tiếng Việt):** Ứng dụng Android theo dõi thẻ định vị Bluetooth qua mạng
+> Google Find Hub và **cảnh báo khi một thẻ rời khỏi vùng an toàn cố định**. Đây là
+> công cụ cá nhân, dựa trên thư viện **không chính thức**, **không có trên Play
+> Store**, và **có thể ngừng chạy bất cứ lúc nào** khi Google đổi giao thức. Đọc kỹ
+> phần cảnh báo bên dưới trước khi dùng. Không bảo hành.
+
+---
+
+## ⚠️ Read this before you use it
+
+This is a personal, experimental tool shared as-is. It is **not a product**, has **no
+warranty**, and carries real risks. Do not install it unless you understand them.
+
+1. **Unofficial and fragile.** Google Find Hub has **no official API**. This app works
+   by reverse-engineering Google's private protocol, through the unofficial
+   [GoogleFindMyTools](https://github.com/leonboe1/GoogleFindMyTools) library. Google
+   can change the protocol and break it **at any time, without notice** — it already
+   broke several times during development. Expect it to stop working someday.
+
+2. **It handles your Google account's master token. Use a SEPARATE / throwaway Google
+   account.** To read tag locations the app signs into *your* Google account and stores
+   that account's **master token** on the device. **Anyone who obtains that token can
+   access the whole Google account (mail, Drive, Photos, …) without the password or
+   2FA.** Never use your main Google account. Treat the device as holding a credential.
+
+3. **Not on the Play Store.** Google Play will not accept an app that uses its private
+   APIs this way. You install it by building from source and sideloading. That is your
+   decision and your risk. This project will not be published to any app store.
+
+4. **Reliability is best-effort only — do NOT rely on it for anything that matters.**
+   A tag only gets a fresh position when *some* Android phone running Find Hub happens
+   to pass near it. Updates can be delayed hours, or never arrive if the area is sparse.
+   **Do not use it to track vehicles, people, pets, or anything safety-critical.** For
+   that, use a dedicated GPS device with a SIM.
+
+5. **Known failure mode — silent staleness.** When Google changes the protocol, a
+   location read can return *nothing* without an error. The map may keep showing an old
+   position, so a tag can look "at home" when tracking is actually dead. **Always treat
+   a quiet app as possibly broken, not as "all safe."** Making stale/failed reads loud
+   in the UI is a known TODO (see *Known limitations*).
+
+6. **It likely violates Google's Terms of Service**, and automated sign-ins may get the
+   Google account you use flagged or locked. That risk is yours. This project does **not**
+   include, and will not add, any technique to evade Google's protections (no IP
+   rotation, no device spoofing, no faked User-Agent). If Google blocks it, it stays
+   blocked.
+
+If any of that is not acceptable to you, do not use this app. That is a reasonable
+choice.
+
+---
+
+## What it does
+
+- Tracks **multiple** tags, each with its **own** circular safe zone (centre + radius).
+- Alerts when a tag's reported position leaves its zone (with an "uncertain" state when
+  the report's accuracy straddles the edge, to avoid false alarms).
+- Keeps a local history (SQLite) and draws tags + routes on a Leaflet map.
+- Runs periodic background reads via WorkManager.
+
+The single thing it adds over Google's own Find Hub app is the **per-tag geofence
+alert**. Find Hub's built-in "Notify when left behind" only fires when a tag separates
+from your phone, not when it leaves a fixed place. Everything else — the tag hardware,
+the crowd network, the map data — belongs to other parties.
+
+## How it is built
+
+- UI is a web page (HTML/CSS/JS + Leaflet) running in a `WebView`, served from
+  `https://appassets.androidplatform.net`.
+- A thin Kotlin layer (`MainActivity`, `LoginActivity`, `TrackerWorker`, `Notifier`)
+  bridges the WebView to Python.
+- The core logic is **Python, run on-device via [Chaquopy](https://chaquo.com/chaquopy/)**:
+  `core.py` (login, Nova API calls, FCM decrypt, one read cycle), `zones.py` (distance,
+  zone classification, alert decision), `store.py` (config + SQLite), and a vendored,
+  **modified** copy of GoogleFindMyTools under `python/gfmt/`.
+
+Locations are decrypted **on the device**; Google and the strangers' phones only relay
+encrypted reports.
+
+## Build
+
+There is no Gradle wrapper committed; use the exact toolchain below (older/newer major
+versions are known to fail):
+
+- **Gradle 9.9.3**, **Android Gradle Plugin 9.2.0** (AGP 8.x breaks with Gradle ≥ 9.6).
+- A JDK that Gradle accepts (developed with Temurin JDK 25). Do **not** set a
+  `jvmToolchain(17)` unless you actually have JDK 17.
+- **Chaquopy 17.2.0** with `buildPython` = a local **Python 3.11**.
+- `minSdk 26`, `compileSdk 36`, ABI **arm64-v8a** only.
+- `pyscrypt` and `http_ece` are provided as prebuilt wheels in `android/localwheels/`
+  (Chaquopy refuses their source-only PyPI builds). `http_ece` is pinned to **1.2.1**.
+
+```bash
+cd android
+export ANDROID_HOME="$HOME/Library/Android/sdk"   # adjust for your OS
+export JAVA_HOME="$(/usr/libexec/java_home)"       # macOS; adjust for your OS
+gradle :app:assembleDebug --no-daemon --console=plain
+# APK: app/build/outputs/apk/debug/app-debug.apk  — install with: adb install -r <apk>
+```
+
+First run: sign in (two-step), press "list tags", set a zone for a tag, press "read
+now". If no position comes back, check the in-app technical log — the most common cause
+is the Android-device-request patch (see `gfmt/MODIFICATIONS.md`, item 1).
+
+## Known limitations
+
+- Silent staleness is **not yet surfaced** in the UI (see warning #5). Until it is,
+  do not treat the absence of an alert as confirmation a tag is in place.
+- Find Hub network density varies by region and is untested in many places; latency may
+  be large.
+- A tag is only locatable when a nearby Android phone reports it; there is no on-device
+  Bluetooth scanning yet.
+
+## Credits & license
+
+This project **embeds and modifies** [GoogleFindMyTools](https://github.com/leonboe1/GoogleFindMyTools)
+(see `android/app/src/main/python/gfmt/` and `android/app/src/main/python/gfmt/MODIFICATIONS.md`).
+GoogleFindMyTools is licensed **GPL-3.0**.
+
+Because this app is a derivative work of GPL-3.0 code, **the whole project is licensed
+under the GNU General Public License v3.0** (see [LICENSE](LICENSE)). You may use, share
+and even sell it, but any distributed version must remain open source under GPL-3.0 and
+must credit the sources. See [THIRD_PARTY.md](THIRD_PARTY.md) for all components and
+their licenses.
+
+**No warranty.** This program is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GPL-3.0 for details.
+
+Not affiliated with, endorsed by, or connected to Google or UGREEN. "Google Find Hub"
+and other names are trademarks of their respective owners.

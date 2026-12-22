@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Theo dõi thẻ UGREEN — bản Android</title>
+<meta name="claude:search" content="Trang giải thích kiến trúc và luồng dữ liệu của app Android tự viết (Finder Tag) theo dõi nhiều thẻ định vị Bluetooth UGREEN qua mạng Google Find Hub, mỗi thẻ một vùng an toàn riêng. App nhiều tầng: giao diện web trong WebView, Kotlin làm cầu nối, Python chạy bằng Chaquopy, dùng thư viện GoogleFindMyTools. Có sơ đồ thành phần, sơ đồ tuần tự một lượt đọc, sơ đồ ba tầng gọi nhau, chuỗi khoá giải mã và một mô phỏng cách xét thẻ ra khỏi vùng. Giống tài liệu kiến trúc hệ thống kèm sơ đồ luồng dữ liệu.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800&family=Be+Vietnam+Pro:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120d0b);--ink:light-dark(#0b0b0b,#f3ece8);--mut:light-dark(#5b5450,#b4a9a3);--card:light-dark(#f6f4f3,#1f1815);--zone:light-dark(#fbfaf9,#17100d);--line:light-dark(#e2dcd8,#3a2f2a);--v:#ff4a1c;--in:#1a9850;--unc:#f29e0c;--out:#d7301f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Be Vietnam Pro",system-ui,-apple-system,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere;font-size:.92em}html{scroll-padding-top:24px}
+header{background:var(--v);color:#0b0b0b}
+h1,h2{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:800;line-height:1.05;margin:0 0 .45em}
+h1{font-size:clamp(34px,5vw,52px);max-width:26ch}
+h2{font-size:clamp(28px,3.4vw,40px)}
+h3{font-size:17px;margin:0 0 4px}
+p{max-width:70ch;margin:0 0 1em}
+header p{font-size:17px;margin:0}
+nav.scroll{display:flex;gap:4px 22px;white-space:nowrap;margin-top:20px}
+nav a{color:inherit;font-weight:600;text-underline-offset:3px;padding:10px 0;display:inline-block}
+section+section{border-top:1px solid var(--line)}
+.alt{background:var(--card)}
+figure{margin:0}
+figcaption{color:var(--mut);font-size:15px;margin-top:12px;max-width:80ch}
+.d{display:block;width:100%;height:auto;color:var(--ink)}
+.wide .d{min-width:900px}
+.d text{font:12.5px "Be Vietnam Pro",system-ui,sans-serif;fill:currentColor}
+.d .t{font-weight:700;font-size:14.5px}
+.d .s{fill:var(--mut)}
+.d .z{fill:var(--zone);stroke:var(--line)}
+.d .zl{font:800 21px "Barlow Condensed","Arial Narrow",sans-serif}
+.d .b{fill:var(--card);stroke:currentColor;stroke-width:1.2}
+.d .ib{fill:var(--bg);stroke:var(--line)}
+.d .ln{stroke:currentColor;stroke-width:1.4;fill:none}
+.d .dash{stroke-dasharray:5 4}
+.d .life{stroke:var(--line);stroke-width:1.4;stroke-dasharray:4 5}
+.d .vl{stroke:var(--v);stroke-width:2.4;fill:none}
+.d .vt{fill:var(--v);font-weight:700}
+.d .ab{fill:var(--v);stroke:var(--v)}
+.d .k{fill:#0b0b0b}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:0;border-top:2px solid var(--ink);margin-top:28px}
+.figs div{padding:16px 18px 6px 0}
+.figs b{display:block;font:800 clamp(38px,5vw,56px)/1 "Barlow Condensed","Arial Narrow",sans-serif}
+.figs span{color:var(--mut);font-size:15px}
+.chain{list-style:none;padding:0;margin:8px 0 28px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:22px 0}
+.chain li{position:relative;padding:30px 18px 0 0}
+.chain li::before{content:"";position:absolute;top:9px;left:0;right:0;height:2px;background:var(--ink)}
+.chain li::after{content:"";position:absolute;top:3px;left:0;width:14px;height:14px;border-radius:50%;background:var(--bg);border:3px solid var(--ink)}
+.chain li:last-child::before{right:auto;width:14px}
+.chain li.hot::after{background:var(--v);border-color:var(--v)}
+.chain p{color:var(--mut);font-size:15px;margin:0}
+.chain code{color:var(--ink)}
+.demo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:start}
+@media(max-width:760px){.demo{grid-template-columns:minmax(0,1fr)}}
+#gz{width:100%;max-width:460px;height:auto;display:block;margin:0 auto;color:var(--ink)}
+#gz text{font:13px "Be Vietnam Pro",system-ui,sans-serif;fill:currentColor}
+.ctl label{display:flex;justify-content:space-between;gap:12px;font-weight:600;margin-top:10px}
+.ctl output{font-weight:700}
+input[type=range]{width:100%;height:44px;accent-color:var(--v);margin:0}
+select,button{font:inherit;font-size:16px;min-height:44px;border-radius:8px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);padding:6px 12px}
+select{width:100%;margin-top:6px}
+button{cursor:pointer;font-weight:600}
+button:hover{background:var(--card)}
+:focus-visible{outline:3px solid var(--v);outline-offset:2px}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 6px}
+#res{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin:22px 0 0;padding:16px 0 0;border-top:2px solid var(--ink)}
+#res dt{color:var(--mut)}
+#res dd{margin:0;font-weight:700}
+.chip{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:8px;vertical-align:-1px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:700;border-bottom:2px solid var(--ink);padding:8px 12px 8px 0}
+td{border-bottom:1px solid var(--line);padding:10px 12px 10px 0;vertical-align:top}
+td:first-child{font-weight:600}
+.note{color:var(--mut);font-size:15px}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-weight:400}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band">
+  <div class="wrap">
+    <h1>Một app Android hỏi Google vị trí nhiều thẻ, tự giải mã trên máy và cảnh báo khi thẻ ra khỏi vùng riêng</h1>
+    <p>Đây là bản Android của công cụ theo dõi thẻ UGREEN — một app tự chứa thay cho script trên Mac. Giao diện là một trang web chạy trong WebView, Kotlin làm cầu nối, phần lõi vẫn là Python chạy bằng Chaquopy nên dùng lại nguyên thư viện GoogleFindMyTools. Mỗi thẻ có một vùng an toàn riêng. Toạ độ chỉ được giải mã trên chính điện thoại; Google và máy người khác chỉ chuyển báo cáo đã mã hoá.</p>
+    <nav class="scroll" aria-label="Các phần">
+      <a href="#kien-truc">Kiến trúc</a><a href="#mot-luot">Một lượt đọc</a><a href="#cau-noi">Ba tầng gọi nhau</a><a href="#khoa">Đăng nhập &amp; khoá</a><a href="#xet-vung">Xét vùng</a><a href="#nen">Chạy nền</a><a href="#va">Bản vá</a><a href="#tep">Tệp</a><a href="#loi">Khi có lỗi</a>
+    </nav>
+  </div>
+</header>
+
+<section class="band" id="kien-truc">
+  <div class="wrap">
+    <h2>Ba khu vực; app trên điện thoại gồm ba tầng xếp chồng</h2>
+    <figure>
+      <div class="scroll wide">
+      <svg class="d" viewBox="0 0 1286 660" role="img" aria-label="Sơ đồ kiến trúc: thẻ phát Bluetooth, điện thoại Android gửi báo cáo mã hoá lên máy chủ Find Hub; app Finder Tag trên điện thoại gồm WorkManager và WebView gọi vào tầng Kotlin, Kotlin gọi Python qua Chaquopy, Python gọi Nova API và nhận kết quả qua FCM rồi giải mã, xét vùng, ghi SQLite và bắn thông báo.">
+        <defs>
+          <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker>
+          <marker id="a1v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ff4a1c"/></marker>
+        </defs>
+        <rect class="z" x="12" y="10" width="250" height="640" rx="14"/>
+        <rect class="z" x="282" y="10" width="316" height="640" rx="14"/>
+        <rect class="z" x="618" y="10" width="648" height="640" rx="14"/>
+        <text class="zl" x="32" y="46">Thực địa</text>
+        <text class="zl" x="302" y="46">Hạ tầng Google</text>
+        <text class="zl" x="638" y="46">Điện thoại của anh · app Finder Tag</text>
+
+        <rect class="b" x="37" y="78" width="200" height="70" rx="10"/>
+        <text class="t" x="137" y="106" text-anchor="middle">Thẻ UGREEN</text>
+        <text class="s" x="137" y="128" text-anchor="middle">phát Bluetooth, ID đổi liên tục</text>
+
+        <line class="ln dash" x1="137" y1="148" x2="137" y2="232" marker-end="url(#a1)"/>
+        <text x="147" y="196">sóng Bluetooth</text>
+
+        <rect class="b" x="37" y="234" width="200" height="86" rx="10"/>
+        <text class="t" x="137" y="262" text-anchor="middle">Điện thoại Android gần thẻ</text>
+        <text class="s" x="137" y="284" text-anchor="middle">mã hoá vị trí của nó bằng</text>
+        <text class="s" x="137" y="302" text-anchor="middle">khoá công khai của thẻ</text>
+
+        <path class="ln dash" d="M37 113 H22 V513 H32" marker-end="url(#a1)"/>
+        <rect class="b" x="37" y="470" width="200" height="86" rx="10"/>
+        <text class="t" x="137" y="498" text-anchor="middle">Điện thoại của anh</text>
+        <text class="s" x="137" y="520" text-anchor="middle">ở gần thẻ thì gửi báo cáo</text>
+        <text class="s" x="137" y="538" text-anchor="middle">riêng của chủ, cũng mã hoá</text>
+
+        <line class="ln" x1="237" y1="268" x2="297" y2="192" marker-end="url(#a1)"/>
+        <text x="247" y="250">tải lên</text>
+        <path class="ln" d="M237 513 H268 V190 H297" marker-end="url(#a1)"/>
+        <text x="244" y="500">tải lên</text>
+
+        <rect class="b" x="300" y="120" width="288" height="86" rx="10"/>
+        <text class="t" x="444" y="150" text-anchor="middle">Máy chủ Find Hub</text>
+        <text class="s" x="444" y="172" text-anchor="middle">giữ báo cáo đã mã hoá,</text>
+        <text class="s" x="444" y="190" text-anchor="middle">Google không đọc được toạ độ</text>
+
+        <line class="ln" x1="500" y1="206" x2="500" y2="296" marker-start="url(#a1)" marker-end="url(#a1)"/>
+        <text x="508" y="256">hỏi / trả</text>
+        <rect class="b" x="448" y="297" width="140" height="52" rx="10"/>
+        <text class="t" x="518" y="320" text-anchor="middle">Nova API</text>
+        <text class="s" x="518" y="339" text-anchor="middle">liệt kê, định vị</text>
+        <rect class="b" x="448" y="359" width="140" height="52" rx="10"/>
+        <text class="t" x="518" y="382" text-anchor="middle">FCM</text>
+        <text class="s" x="518" y="401" text-anchor="middle">đẩy kết quả</text>
+        <rect class="b" x="428" y="482" width="160" height="54" rx="10"/>
+        <text class="t" x="508" y="506" text-anchor="middle">Tài khoản Google</text>
+        <text class="s" x="508" y="525" text-anchor="middle">token, khoá đã mã hoá</text>
+
+        <rect class="b" x="648" y="78" width="210" height="60" rx="10"/>
+        <text class="t" x="753" y="104" text-anchor="middle">WorkManager</text>
+        <text class="s" x="753" y="124" text-anchor="middle">lịch nền mỗi 30 phút</text>
+        <rect class="b" x="890" y="78" width="290" height="60" rx="10"/>
+        <text class="t" x="1035" y="102" text-anchor="middle">WebView · giao diện Leaflet</text>
+        <text class="s" x="1035" y="122" text-anchor="middle">nút “Đọc ngay”, bản đồ, hành trình</text>
+
+        <line class="ln" x1="753" y1="138" x2="753" y2="172" marker-end="url(#a1)"/>
+        <text x="761" y="160">chạy</text>
+        <line class="ln" x1="1035" y1="138" x2="1035" y2="172" marker-end="url(#a1)"/>
+        <text x="1043" y="160">gọi</text>
+
+        <rect class="b" x="648" y="172" width="532" height="58" rx="10"/>
+        <text class="t" x="914" y="198" text-anchor="middle">Kotlin — cầu nối &amp; điều phối luồng</text>
+        <text class="s" x="914" y="218" text-anchor="middle">MainActivity · Py.callQueued (xếp hàng lệnh nặng)</text>
+
+        <line class="ln" x1="828" y1="230" x2="828" y2="256" marker-end="url(#a1)"/>
+        <text x="836" y="248">Chaquopy</text>
+
+        <rect class="b" x="648" y="256" width="360" height="322" rx="10"/>
+        <text class="t" x="828" y="282" text-anchor="middle">Python qua Chaquopy</text>
+        <rect class="ib" x="662" y="298" width="332" height="50" rx="6"/>
+        <text x="828" y="327" text-anchor="middle">core.py — gọi Nova, nghe FCM, giải mã</text>
+        <rect class="ib" x="662" y="360" width="332" height="50" rx="6"/>
+        <text x="828" y="389" text-anchor="middle">zones.py — khoảng cách, xét vùng, cảnh báo</text>
+        <rect class="ib" x="662" y="422" width="332" height="50" rx="6"/>
+        <text x="828" y="451" text-anchor="middle">store.py — config.json + SQLite</text>
+        <rect class="ib" x="662" y="484" width="332" height="50" rx="6"/>
+        <text x="828" y="513" text-anchor="middle">gfmt — thư viện (đã vá FCM)</text>
+
+        <line class="ln" x1="588" y1="323" x2="662" y2="323" marker-start="url(#a1)" marker-end="url(#a1)"/>
+        <text x="625" y="314" text-anchor="middle">định vị</text>
+        <line class="ln" x1="588" y1="378" x2="662" y2="340" marker-end="url(#a1)"/>
+        <text x="626" y="362" text-anchor="middle">kết quả</text>
+        <line class="ln" x1="588" y1="509" x2="662" y2="509" marker-start="url(#a1)" marker-end="url(#a1)"/>
+        <text x="625" y="500" text-anchor="middle">token</text>
+
+        <rect class="ab" x="1086" y="292" width="170" height="62" rx="10"/>
+        <text class="t k" x="1171" y="318" text-anchor="middle">Notifier</text>
+        <text class="k" x="1171" y="338" text-anchor="middle">4 kênh thông báo</text>
+        <line class="vl" x1="1008" y1="323" x2="1082" y2="323" marker-end="url(#a1v)"/>
+        <text class="vt" x="1047" y="314" text-anchor="middle">cảnh báo</text>
+
+        <rect class="b" x="1086" y="421" width="170" height="52" rx="10"/>
+        <text class="t" x="1171" y="445" text-anchor="middle">tracker.db</text>
+        <text class="s" x="1171" y="463" text-anchor="middle">lịch sử, trạng thái</text>
+        <line class="ln" x1="1008" y1="447" x2="1082" y2="447" marker-start="url(#a1)" marker-end="url(#a1)"/>
+        <text class="s" x="1047" y="438" text-anchor="middle">đọc/ghi</text>
+
+        <rect class="b" x="1086" y="482" width="170" height="54" rx="10"/>
+        <text class="t" x="1171" y="506" text-anchor="middle">secrets.json</text>
+        <text class="s" x="1171" y="525" text-anchor="middle">token, khoá · 600</text>
+        <line class="ln" x1="1008" y1="509" x2="1082" y2="509" marker-start="url(#a1)" marker-end="url(#a1)"/>
+        <text class="s" x="1047" y="500" text-anchor="middle">token/khoá</text>
+      </svg>
+      </div>
+      <figcaption>Nét đứt là sóng Bluetooth, nét đỏ là lúc phát cảnh báo. Thẻ không nối mạng: mọi vị trí đều do điện thoại Android đi ngang gửi hộ. Khác bản Mac, toàn bộ nằm trong một app: WorkManager thay launchd, WebView thay cửa sổ Chrome, và lõi Python chạy ngay trong máy bằng Chaquopy nên không phải viết lại bằng Kotlin.</figcaption>
+    </figure>
+    <div class="figs">
+      <div><b>30 phút</b><span>giữa hai lượt đọc nền (WorkManager)</span></div>
+      <div><b>75 giây</b><span>chờ FCM trả kết quả mỗi thẻ</span></div>
+      <div><b>7 phút</b><span>trần một lượt nền, quá là hoãn phần còn lại</span></div>
+      <div><b>30 ngày</b><span>lưu lịch sử vị trí (mặc định, đổi được)</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="mot-luot">
+  <div class="wrap">
+    <h2>Một lượt đọc: hỏi qua Nova, nhận trả lời qua FCM</h2>
+    <p>Nova API không trả vị trí ngay trong câu trả lời HTTP. App gửi kèm mã nhận tin FCM và một mã yêu cầu (uuid); Google đẩy kết quả về qua FCM, giống cách điện thoại nhận thông báo. App giữ một kết nối FCM trong lượt chạy và chỉ nhận gói có đúng uuid của mình. Nhiều thẻ thì lặp lại, mỗi thẻ cách nhau ít giây.</p>
+    <figure>
+      <div class="scroll wide">
+      <svg class="d" viewBox="0 0 1100 600" role="img" aria-label="Sơ đồ tuần tự một lượt đọc: WorkManager gọi TrackerWorker, TrackerWorker gọi core.py qua Chaquopy, core.py đổi token rồi liệt kê thẻ và yêu cầu định vị qua Nova API, máy chủ Find Hub trả kết quả qua FCM về core.py, core.py giải mã, xét vùng, ghi dữ liệu và báo cho Notifier nếu trạng thái đổi.">
+        <defs>
+          <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker>
+          <marker id="a2v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="#ff4a1c"/></marker>
+        </defs>
+        <line class="life" x1="85" y1="60" x2="85" y2="580"/>
+        <line class="life" x1="255" y1="60" x2="255" y2="580"/>
+        <line class="life" x1="440" y1="60" x2="440" y2="580"/>
+        <line class="life" x1="640" y1="60" x2="640" y2="580"/>
+        <line class="life" x1="850" y1="60" x2="850" y2="580"/>
+        <line class="life" x1="1020" y1="60" x2="1020" y2="580"/>
+        <rect class="b" x="15" y="16" width="140" height="44" rx="8"/><text class="t" x="85" y="43" text-anchor="middle">WorkManager</text>
+        <rect class="b" x="185" y="16" width="140" height="44" rx="8"/><text class="t" x="255" y="43" text-anchor="middle">TrackerWorker</text>
+        <rect class="b" x="368" y="16" width="144" height="44" rx="8"/><text class="t" x="440" y="43" text-anchor="middle">core.py</text>
+        <rect class="b" x="575" y="16" width="130" height="44" rx="8"/><text class="t" x="640" y="43" text-anchor="middle">Nova API</text>
+        <rect class="b" x="775" y="16" width="150" height="44" rx="8"/><text class="t" x="850" y="43" text-anchor="middle">Máy chủ Find Hub</text>
+        <rect class="b" x="955" y="16" width="130" height="44" rx="8"/><text class="t" x="1020" y="43" text-anchor="middle">FCM</text>
+
+        <line class="ln" x1="85" y1="96" x2="251" y2="96" marker-end="url(#a2)"/>
+        <text x="95" y="88">tới giờ, chạy lượt nền</text>
+        <line class="ln" x1="255" y1="136" x2="436" y2="136" marker-end="url(#a2)"/>
+        <text x="265" y="128">Py.callQueued('run_cycle')</text>
+        <path class="ln" d="M440 168 H490 V196 H446" marker-end="url(#a2)"/>
+        <text x="500" y="187">đổi token: AAS → ADM/Spot</text>
+        <line class="ln" x1="440" y1="232" x2="636" y2="232" marker-end="url(#a2)"/>
+        <text x="450" y="224">liệt kê thẻ của tài khoản</text>
+        <line class="ln dash" x1="640" y1="266" x2="444" y2="266" marker-end="url(#a2)"/>
+        <text x="630" y="258" text-anchor="end">mã thẻ, phân loại thẻ / điện thoại</text>
+        <line class="ln" x1="440" y1="304" x2="636" y2="304" marker-end="url(#a2)"/>
+        <text x="450" y="296">định vị: mã thẻ + mã FCM + uuid</text>
+        <line class="ln dash" x1="640" y1="338" x2="846" y2="338" marker-end="url(#a2)"/>
+        <text class="s" x="650" y="330">tự nhận ANDROID_DEVICE · nội bộ Google</text>
+        <line class="ln" x1="850" y1="372" x2="1016" y2="372" marker-end="url(#a2)"/>
+        <text x="860" y="364">kết quả theo uuid</text>
+        <line class="ln" x1="1020" y1="410" x2="444" y2="410" marker-end="url(#a2)"/>
+        <text x="1010" y="402" text-anchor="end">báo cáo đã mã hoá, chờ tối đa 75 giây/thẻ</text>
+        <path class="ln" d="M440 442 H495 V472 H446" marker-end="url(#a2)"/>
+        <text x="505" y="462">giải mã bằng khoá thẻ, xét vùng, ghi tracker.db</text>
+        <path class="vl" d="M440 520 H300 V548 H259" marker-end="url(#a2v)"/>
+        <text class="vt" x="312" y="540">trạng thái vùng đổi → Notifier bắn thông báo</text>
+      </svg>
+      </div>
+      <figcaption>Nét liền là yêu cầu, nét đứt là trả lời. AAS token là token lâu dài lưu lúc đăng nhập; ADM/Spot token chỉ dùng vài chục phút nên mỗi lượt xin lại. Bước "nội bộ Google" không nhìn thấy từ ngoài, sơ đồ chỉ vẽ theo kết quả quan sát được. Nút "Đọc ngay" trong WebView đi đúng đường này nhưng chỉ cho một thẻ.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band" id="cau-noi">
+  <div class="wrap">
+    <h2>Ba tầng gọi nhau: trang web → Kotlin → Python</h2>
+    <p>Giao diện không gọi thẳng Python. Mỗi hành động đi qua một cầu nối bất đồng bộ: JavaScript gửi yêu cầu kèm một mã, Kotlin chuyển xuống Chaquopy, kết quả trả ngược lên đúng mã đó. Nhờ vậy lượt đọc vị trí (có thể mất một phút) không làm treo giao diện.</p>
+    <ol class="chain">
+      <li><h3>Trang web gọi</h3><p><code>window.Native.call(id, 'run_cycle', args)</code> — trả về một Promise, chờ theo <code>id</code>.</p></li>
+      <li><h3>Kotlin nhận</h3><p>Hàm <code>@JavascriptInterface</code>; việc đụng màn hình phải <code>runOnUiThread</code>.</p></li>
+      <li><h3>Py điều phối luồng</h3><p>Lệnh nặng → <code>callQueued</code> (một luồng, không để hai lượt gọi Google chồng nhau); lệnh nhẹ → luồng khác để giao diện không đứng.</p></li>
+      <li><h3>Chaquopy chạy Python</h3><p>Gọi đúng hàm <code>@api</code> trong <code>core.py</code>, trả về JSON.</p></li>
+      <li class="hot"><h3>Trả ngược lên trang</h3><p><code>window.__reply(id, json)</code> làm Promise hoàn tất; sự kiện đẩy dùng <code>window.__event</code>.</p></li>
+    </ol>
+    <p class="note">Vì sao giao diện là WebView chứ không phải Compose: dùng lại được bản đồ Leaflet đã chứng minh ở bản Mac, tránh rủi ro trình biên dịch Compose với AGP 9, và soi lỗi được trên máy tính mà không cần điện thoại (xem <code>tools/uiharness.py</code>). Trang web phục vụ ở <code>https://appassets.androidplatform.net</code> để có "nguồn an toàn", dùng được các API trình duyệt cần HTTPS.</p>
+  </div>
+</section>
+
+<section class="band alt" id="khoa">
+  <div class="wrap">
+    <h2>Đăng nhập hai bước ngay trong app, sau đó chạy một mình</h2>
+    <p>Bước đăng nhập thứ nhất cho quyền gọi API. Bước thứ hai mở kho khoá mã hoá đầu cuối (E2EE) để giải mã toạ độ. Cả hai diễn ra trong một WebView riêng (<code>LoginActivity</code>) và lưu vào <code>secrets.json</code>, nên các lượt chạy theo lịch không cần mở lại trình duyệt.</p>
+    <h3>Quyền gọi API</h3>
+    <ol class="chain">
+      <li><h3>Đăng nhập trong WebView</h3><p>Bước 1 trong app. Lấy cookie <code>oauth_token</code>.</p></li>
+      <li><h3>AAS token</h3><p>Đổi từ cookie trên. Dùng lâu dài, lưu trong <code>secrets.json</code>.</p></li>
+      <li><h3>ADM / Spot token</h3><p>Xin lại ở mỗi lượt, dùng để gọi Nova API.</p></li>
+      <li class="hot"><h3>Gọi Nova API</h3><p>Liệt kê thẻ, yêu cầu định vị.</p></li>
+    </ol>
+    <h3>Khoá giải mã toạ độ</h3>
+    <ol class="chain">
+      <li><h3>Mở kho khoá (bước 2)</h3><p>WebView gọi <code>window.mm</code>; có thể bị hỏi mã khoá màn hình. App không lưu mã này.</p></li>
+      <li><h3>Khoá chia sẻ</h3><p><code>shared_key</code>, lấy từ kho khoá của Google, lưu trong <code>secrets.json</code>.</p></li>
+      <li><h3>Khoá chủ</h3><p><code>owner_key</code>, Google giữ bản đã mã hoá; giải bằng khoá chia sẻ rồi lưu lại.</p></li>
+      <li><h3>Khoá định danh của thẻ</h3><p>Mỗi thẻ một khoá, gửi kèm kết quả định vị dưới dạng mã hoá; giải bằng khoá chủ.</p></li>
+      <li class="hot"><h3>Toạ độ</h3><p>Báo cáo của máy người khác giải theo cặp khoá công khai, báo cáo của máy anh giải bằng AES-GCM.</p></li>
+    </ol>
+    <p class="note">App <strong>không giả dạng trình duyệt khác</strong> để lách cơ chế chặn của Google. Bị chặn thì dùng đường lui: lấy <code>secrets.json</code> trên máy tính rồi dán vào app. Đổi mật khẩu Google có thể làm AAS token mất hiệu lực; đặt lại dữ liệu mã hoá trong Find Hub làm khoá chủ đổi phiên bản — gặp một trong hai thì đăng nhập lại trong app.</p>
+  </div>
+</section>
+
+<section class="band" id="xet-vung">
+  <div class="wrap">
+    <h2>Cách xét ra khỏi vùng: trừ sai số trước khi kết luận</h2>
+    <p>Mỗi thẻ có một vùng riêng. Mỗi lượt đọc chỉ lấy báo cáo mới nhất của thẻ và chỉ xét khi nó mới hơn báo cáo đã xét ở lượt trước. Kéo các thanh bên dưới để xem lõi phân loại báo cáo ra sao và khi nào thì gửi cảnh báo.</p>
+    <div class="demo">
+      <svg id="gz" viewBox="0 0 400 400" role="img" aria-label="Vùng an toàn hình tròn, một báo cáo vị trí và vòng sai số quanh báo cáo"></svg>
+      <div class="ctl">
+        <div class="presets">
+          <button type="button" id="p1">Điểm sát mép</button>
+          <button type="button" id="p2">Thẻ đi xa</button>
+          <button type="button" id="p3">Thẻ về nhà</button>
+        </div>
+        <label for="r">Bán kính vùng <output id="ro"></output></label>
+        <input type="range" id="r" min="50" max="1000" step="10" value="200">
+        <label for="dd">Khoảng cách báo cáo tới tâm <output id="ddo"></output></label>
+        <input type="range" id="dd" min="0" max="2000" step="10" value="260">
+        <label for="ac">Sai số của báo cáo <output id="aco"></output></label>
+        <input type="range" id="ac" min="5" max="500" step="5" value="80">
+        <label for="pv">Trạng thái ở lượt trước</label>
+        <select id="pv">
+          <option value="inside">Trong vùng</option>
+          <option value="outside">Ngoài vùng</option>
+          <option value="unknown">Chưa rõ</option>
+        </select>
+        <dl id="res">
+          <dt>Phân loại báo cáo</dt><dd id="rc"></dd>
+          <dt>Trạng thái mới</dt><dd id="rs"></dd>
+          <dt>Cảnh báo</dt><dd id="ra"></dd>
+        </dl>
+      </div>
+    </div>
+    <p class="note" style="margin-top:22px">Quy tắc giống hệt hàm <code>classify</code> và <code>evaluate</code> trong <code>zones.py</code>: trong bán kính là trong vùng; ngoài bán kính nhưng trừ sai số vẫn chạm vùng là sát mép, giữ nguyên trạng thái cũ; trừ sai số vẫn ở ngoài mới tính là ra khỏi vùng. Tắt "trừ sai số" trong Cài đặt thì xét thẳng theo khoảng cách. Muốn được nhắc lại khi thẻ vẫn ở ngoài, đặt nhịp nhắc trong Cài đặt.</p>
+  </div>
+</section>
+
+<section class="band alt" id="nen">
+  <div class="wrap">
+    <h2>Chạy nền: WorkManager, có trần thời gian, né tối ưu pin</h2>
+    <p>Android không cho một tác vụ nền chạy mãi. App dựa vào WorkManager để được đánh thức định kỳ, và tự giới hạn mỗi lượt để không bị hệ điều hành cắt ngang giữa chừng.</p>
+    <ol class="chain">
+      <li><h3>WorkManager</h3><p>Lịch định kỳ theo chu kỳ đã đặt, sống qua cả khi khởi động lại máy.</p></li>
+      <li><h3>TrackerWorker</h3><p>Mỗi lần được gọi thì chạy một lượt <code>run_cycle</code> qua <code>Py.callQueued</code>, rồi ghi <code>heartbeat.log</code>.</p></li>
+      <li><h3>Trần 7 phút một lượt</h3><p>Android dừng việc nền sau ~10 phút. Quá <code>cycle_budget_seconds</code> thì hoãn các thẻ còn lại sang lượt sau, đọc xoay vòng.</p></li>
+      <li class="hot"><h3>Miễn tối ưu pin</h3><p>Không miễn thì Android (Doze) hay bỏ lượt. App có nút xin miễn trong Cài đặt.</p></li>
+    </ol>
+    <p class="note">Thẻ chỉ có vị trí mới khi có điện thoại Android đi ngang báo về. Nơi vắng thì vị trí có thể cũ vài giờ. Muốn nhiều báo cáo hơn: bật <strong>Find Hub → Cài đặt → Mạng tìm thiết bị → "Có mạng ở mọi khu vực"</strong> trên tài khoản chính. Hạ chu kỳ xuống 15 phút chỉ lấy nhanh hơn cái mạng đã gom, không tạo thêm vị trí nếu quanh thẻ không có ai.</p>
+  </div>
+</section>
+
+<section class="band" id="va">
+  <div class="wrap">
+    <h2>Các bản vá bắt buộc với thư viện</h2>
+    <p>Thư viện GoogleFindMyTools viết cho máy tính để bàn. Để chạy trong app Android và lấy được vị trí, có vài chỗ phải vá. Thư mục <code>gfmt/</code> là bản sao thư viện; các bản vá nằm gọn ở đó và ở <code>core.py</code>.</p>
+    <div class="scroll">
+    <table class="stack">
+      <thead><tr><th>Bản vá</th><th>Vì sao cần</th><th>Ở đâu</th></tr></thead>
+      <tbody>
+        <tr><td>Yêu cầu định vị tự nhận là thiết bị Android</td><td>Từ 01/12/2026 Google chỉ trả báo cáo của mạng Find Hub cho yêu cầu có <code>requestMetadata.type = ANDROID_DEVICE</code>. Quên là chỉ thấy vị trí của chính điện thoại chủ.</td><td><code>core.py</code> hàm <code>_locate</code>, bật/tắt bằng <code>locate_as_android</code></td></tr>
+        <tr><td>Bỏ Chrome/Selenium ở phần nền</td><td>Android không có Chrome; thư viện lại nạp <code>undetected_chromedriver</code> ngay từ đầu.</td><td>lớp đệm <code>undetected_chromedriver.py</code> và gói <code>selenium/</code> rỗng</td></tr>
+        <tr><td>Đổi chỗ cất token</td><td>Thư mục mã trong APK chỉ đọc; thư viện lại cất token cạnh module của nó.</td><td><code>core._ensure_ready</code> trỏ sang thư mục riêng của app, kèm cache token Spot</td></tr>
+        <tr><td>Sửa giải mã FCM (ba lỗi)</td><td>Kết quả định vị về qua FCM nhưng bị vứt đi nên luôn timeout: (1) thiếu padding base64, (2) một gói lỗi làm sập cả kênh, (3) tách sai header <code>crypto-key</code> có đuôi <code>p256ecdsa</code> → "Invalid EC key".</td><td><code>gfmt/Auth/firebase_messaging/fcmpushclient.py</code></td></tr>
+        <tr><td>Tile bản đồ Google &amp; hộp thoại trong app</td><td>Cho giao diện gọn, chuyên nghiệp hơn: nền bản đồ Google không cần khoá, và bỏ hộp thoại gốc của WebView (có dòng "Trang tại …androidplatform.net").</td><td><code>app.js</code> biến <code>TILES</code> và hàm <code>uiModal</code></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="note">Nguyên tắc: không viết cơ chế né (không đổi IP, không giả nhiều thiết bị, không giả User-Agent). Giảm rủi ro bằng cách gọi ít, gọi đều (trần <code>max_requests_per_minute</code>), lỗi thì dừng. Đây là app chỉ cài cho máy của chính chủ, không công bố lên Play Store.</p>
+  </div>
+</section>
+
+<section class="band alt" id="tep">
+  <div class="wrap">
+    <h2>Mã nằm trong APK; dữ liệu nằm ở bộ nhớ riêng của app</h2>
+    <p>Mã (giao diện và Python) được đóng gói trong APK và chỉ đọc. Mọi thứ ghi được — cấu hình, lịch sử, token — nằm trong bộ nhớ riêng của app, không thư mục nào khác vào được.</p>
+    <div class="scroll">
+    <table class="stack">
+      <thead><tr><th>Nơi</th><th>Chứa gì</th></tr></thead>
+      <tbody>
+        <tr><td>assets/ui/ (trong APK)</td><td>Giao diện: <code>index.html</code>, <code>app.js</code>, <code>app.css</code>, Leaflet. Chạy trong WebView ở <code>appassets.androidplatform.net</code>.</td></tr>
+        <tr><td>python/ (trong APK)</td><td><code>core.py</code> (lõi), <code>zones.py</code> (xét vùng), <code>store.py</code> (cấu hình + CSDL), và <code>gfmt/</code> (thư viện, đã vá).</td></tr>
+        <tr><td>Kotlin</td><td><code>App</code> (nạp Python), <code>MainActivity</code> (WebView, cầu nối), <code>LoginActivity</code> (đăng nhập hai bước), <code>TrackerWorker</code> (lượt nền), <code>Notifier</code> (4 kênh), <code>Py</code> (điều phối luồng).</td></tr>
+        <tr><td>config.json</td><td>Các thẻ đang theo dõi, vùng riêng mỗi thẻ, chu kỳ đọc, số ngày lưu lịch sử (<code>history_days</code>), các ngưỡng cảnh báo.</td></tr>
+        <tr><td>tracker.db</td><td>SQLite 4 bảng: <code>locations</code> mỗi báo cáo một dòng, không ghi trùng; <code>checks</code> mỗi lượt đọc; <code>events</code> các lần ra/vào vùng; <code>kv</code> trạng thái. Cắt theo thời gian (<code>history_days</code>) và trần 20.000 điểm.</td></tr>
+        <tr><td>secrets.json</td><td>AAS token, <code>shared_key</code>, <code>owner_key</code>, thông tin FCM, email. Quyền 600, trong bộ nhớ riêng app — không chép lên Drive, không gửi ai.</td></tr>
+        <tr><td>heartbeat.log</td><td>Nhịp các lượt nền, để kiểm WorkManager có chạy đều không.</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="loi">
+  <div class="wrap">
+    <h2>Khi có lỗi, lượt sau tự thử lại; lỗi kéo dài thì báo</h2>
+    <div class="scroll">
+    <table class="stack">
+      <thead><tr><th>Tình huống</th><th>App làm gì</th><th>Anh làm gì</th></tr></thead>
+      <tbody>
+        <tr><td>Không có báo cáo mới</td><td>Giữ trạng thái cũ, ghi "không có vị trí mới"</td><td>Xem giờ điểm cuối; bật mạng Find Hub "mọi khu vực"</td></tr>
+        <tr><td>FCM không trả trong 75 giây/thẻ</td><td>Ghi lỗi, lượt sau thử lại</td><td>Không cần làm gì</td></tr>
+        <tr><td>Lượt nền quá 7 phút</td><td>Hoãn các thẻ còn lại sang lượt sau</td><td>Không cần làm gì</td></tr>
+        <tr><td>Một thẻ lỗi 3 lần liên tiếp</td><td>Gửi cảnh báo "lỗi liên tiếp"</td><td>Cài đặt → Xem nhật ký kỹ thuật</td></tr>
+        <tr><td>Token hết hiệu lực</td><td>Báo cần đăng nhập ở mọi lượt</td><td>Đăng nhập lại trong app (hai bước)</td></tr>
+        <tr><td>Khoá chủ đổi phiên bản</td><td>Báo không giải mã được khoá thẻ</td><td>Đăng xuất rồi đăng nhập lại</td></tr>
+        <tr><td>Android tối ưu pin / Doze</td><td>Lượt nền bị hoãn hoặc bỏ</td><td>Cài đặt → Miễn tối ưu pin</td></tr>
+        <tr><td>Điện thoại ngủ lâu</td><td>WorkManager dồn lượt, chạy khi có dịp</td><td>Không cần làm gì</td></tr>
+        <tr><td>Google đổi giao thức</td><td>Lỗi lặp lại ở mọi lượt</td><td>Cập nhật thư viện <code>gfmt</code> rồi dựng lại app</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const r = $("r"), dd = $("dd"), ac = $("ac"), pv = $("pv"), gz = $("gz");
+  const LBL = {inside: "Trong vùng", uncertain: "Sát mép, trong sai số", outside: "Ngoài vùng", unknown: "Chưa rõ"};
+  const COL = {inside: "#1a9850", uncertain: "#f29e0c", outside: "#d7301f", unknown: "#7a7a7a"};
+  const m = v => v >= 1000 ? (v / 1000).toFixed(2).replace(".", ",") + " km" : Math.round(v) + " m";
+  const classify = (d, a, R) => d <= R ? "inside" : (d - a <= R ? "uncertain" : "outside");
+  const next = (c, p) => {
+    if (c === "outside" && p !== "outside") return ["outside", "Có: “thẻ ra khỏi vùng”"];
+    if (c === "inside" && p !== "inside") return ["inside", p === "outside" ? "Có: “thẻ đã về vùng”" : "Không"];
+    return [p, "Không"];
+  };
+  const chip = s => `<span class="chip" style="background:${COL[s]}"></span>`;
+
+  function draw() {
+    const R = +r.value, d = +dd.value, a = +ac.value, p = pv.value;
+    const c = classify(d, a, R), [ns, al] = next(c, p);
+    $("ro").textContent = m(R); $("ddo").textContent = m(d); $("aco").textContent = "±" + m(a);
+    $("rc").innerHTML = chip(c) + LBL[c];
+    $("rs").innerHTML = chip(ns) + LBL[ns] + (ns === p ? " (giữ nguyên)" : "");
+    $("ra").textContent = al;
+    $("ra").style.color = al === "Không" ? "" : "var(--v)";
+
+    const s = 165 / Math.max(R, d + a, 1);
+    const ang = -0.6, px = 200 + d * s * Math.cos(ang), py = 200 + d * s * Math.sin(ang);
+    const zr = R * s, col = COL[c];
+    gz.innerHTML =
+      `<circle cx="200" cy="200" r="${zr}" fill="var(--card)" stroke="currentColor" stroke-width="1.6" stroke-dasharray="7 5"/>` +
+      `<circle cx="${px}" cy="${py}" r="${Math.max(a * s, 2)}" fill="${col}" fill-opacity=".14" stroke="${col}" stroke-width="1.4"/>` +
+      `<line x1="200" y1="200" x2="${px}" y2="${py}" stroke="currentColor" stroke-width="1"/>` +
+      `<circle cx="200" cy="200" r="4" fill="currentColor"/>` +
+      `<text x="200" y="${Math.min(200 + zr + 20, 392)}" text-anchor="middle">vùng an toàn, bán kính ${m(R)}</text>` +
+      `<circle cx="${px}" cy="${py}" r="8" fill="${col}" stroke="#fff" stroke-width="2"/>` +
+      `<text x="${Math.max(px - 12, 150)}" y="${Math.max(py - Math.max(a * s, 8) - 8, 16)}" text-anchor="end">báo cáo, cách tâm ${m(d)}</text>`;
+  }
+  const preset = (R, d, a, p) => { r.value = R; dd.value = d; ac.value = a; pv.value = p; draw(); };
+  $("p1").addEventListener("click", () => preset(200, 260, 80, "inside"));
+  $("p2").addEventListener("click", () => preset(200, 1100, 25, "inside"));
+  $("p3").addEventListener("click", () => preset(200, 40, 20, "outside"));
+  for (const el of [r, dd, ac, pv]) { el.addEventListener("input", draw); el.addEventListener("change", draw); }
+  draw();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

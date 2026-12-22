@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<title>Finder Tag</title>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<header id="top">
+  <div class="brand">
+    <span class="dot" id="healthDot"></span>
+    <h1>Finder Tag</h1>
+  </div>
+  <button class="icon" id="btnRefresh" title="Đọc vị trí ngay">↻</button>
+</header>
+
+<div id="banner" class="banner hidden"></div>
+
+<main>
+  <!-- ===================================================== THẺ -->
+  <section id="view-tags" class="view">
+    <div id="tagList"></div>
+    <div class="row-actions">
+      <button class="btn ghost" id="btnSync">Lấy danh sách thẻ từ Google</button>
+    </div>
+    <p class="hint" id="tagsHint"></p>
+  </section>
+
+  <!-- ===================================================== BẢN ĐỒ -->
+  <section id="view-map" class="view hidden">
+    <div id="map"></div>
+
+    <!-- thanh chọn trên cùng -->
+    <div class="map-top">
+      <select id="mapFocus" class="map-sel"></select>
+      <button class="map-chip" id="btnLayer">Vệ tinh</button>
+    </div>
+
+    <!-- bảng hành trình: ẩn tới khi bấm "Lịch sử" ở một thẻ -->
+    <div id="trackPanel" class="track-panel hidden">
+      <div class="track-row">
+        <div class="track-info">
+          <div class="track-title" id="trackTitle">Hành trình</div>
+          <div class="track-sub" id="trackSub">—</div>
+        </div>
+        <button class="map-chip ghost" id="trackClose">Thoát</button>
+      </div>
+      <div class="track-row">
+        <div class="seg sm" id="trackWin">
+          <button data-h="24">24 giờ</button>
+          <button class="on" data-h="72">72 giờ</button>
+          <button data-h="168">7 ngày</button>
+        </div>
+        <button class="map-chip" id="trackList">Danh sách</button>
+      </div>
+    </div>
+
+    <!-- nút phụ góc dưới phải -->
+    <button class="fab" id="btnFit" title="Vừa khung">⤢</button>
+  </section>
+
+  <!-- ===================================================== NHẬT KÝ -->
+  <section id="view-log" class="view hidden">
+    <div class="seg" id="logSeg">
+      <button class="on" data-k="events">Cảnh báo</button>
+      <button data-k="checks">Lượt đọc</button>
+    </div>
+    <div id="logList"></div>
+  </section>
+
+  <!-- ===================================================== CÀI ĐẶT -->
+  <section id="view-set" class="view hidden">
+    <div class="card" id="authCard">
+      <h2>Tài khoản Google</h2>
+      <div id="authBody"></div>
+    </div>
+
+    <div class="card">
+      <h2>Theo dõi</h2>
+      <label class="field">
+        <span>Chu kỳ đọc vị trí</span>
+        <select id="setInterval">
+          <option value="15">15 phút</option>
+          <option value="30">30 phút</option>
+          <option value="60">1 giờ</option>
+          <option value="120">2 giờ</option>
+          <option value="240">4 giờ</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Nhắc lại khi vẫn ngoài vùng</span>
+        <select id="setRemind">
+          <option value="0">Không nhắc</option>
+          <option value="30">30 phút</option>
+          <option value="60">1 giờ</option>
+          <option value="120">2 giờ</option>
+          <option value="360">6 giờ</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Coi là mất tin sau</span>
+        <select id="setStale">
+          <option value="0">Không báo</option>
+          <option value="3">3 giờ</option>
+          <option value="6">6 giờ</option>
+          <option value="12">12 giờ</option>
+          <option value="24">24 giờ</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Lưu lịch sử vị trí</span>
+        <select id="setHistory">
+          <option value="7">7 ngày</option>
+          <option value="30">30 ngày</option>
+          <option value="90">90 ngày</option>
+          <option value="180">180 ngày</option>
+          <option value="0">Không giới hạn</option>
+        </select>
+      </label>
+      <p class="hint">Hành trình trên bản đồ vẽ lại từ lịch sử này. Giữ càng lâu thì xem lại
+        được càng xa, nhưng tốn thêm dung lượng máy. Luôn có trần an toàn 20.000 điểm.</p>
+      <label class="check">
+        <input type="checkbox" id="setAccuracy">
+        <span>Trừ sai số trước khi kết luận ra khỏi vùng
+          <small>Tránh báo nhầm khi vị trí đo lệch.</small></span>
+      </label>
+      <label class="check">
+        <input type="checkbox" id="setBack">
+        <span>Báo cả khi thẻ về lại vùng</span>
+      </label>
+    </div>
+
+    <div class="card">
+      <h2>Máy và quyền</h2>
+      <div id="sysBody"></div>
+      <div class="row-actions">
+        <button class="btn ghost small" id="btnBattery">Miễn tối ưu pin</button>
+        <button class="btn ghost small" id="btnNotifPerm">Cho phép thông báo</button>
+        <button class="btn ghost small" id="btnBgSettings">Cài đặt pin của máy</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Tự kiểm</h2>
+      <div class="row-actions">
+        <button class="btn ghost small" id="btnSelfTest">Chạy tự kiểm</button>
+        <button class="btn ghost small" id="btnDiag">Xem nhật ký kỹ thuật</button>
+        <button class="btn ghost small" id="btnTestAlert">Thử một thông báo</button>
+      </div>
+      <pre id="diagOut" class="pre hidden"></pre>
+    </div>
+
+    <div class="card danger">
+      <h2>Nguy hiểm</h2>
+      <p class="hint">Đăng xuất sẽ xoá token và khoá mã hoá khỏi máy. Thẻ và vùng vẫn giữ.</p>
+      <div class="row-actions">
+        <button class="btn ghost small" id="btnSignOut">Đăng xuất</button>
+      </div>
+    </div>
+
+    <p class="hint center" id="ver"></p>
+  </section>
+</main>
+
+<nav id="tabs">
+  <button class="on" data-v="tags"><b>◎</b><span>Thẻ</span></button>
+  <button data-v="map"><b>▲</b><span>Bản đồ</span></button>
+  <button data-v="log"><b>≡</b><span>Nhật ký</span></button>
+  <button data-v="set"><b>⚙</b><span>Cài đặt</span></button>
+</nav>
+
+<!-- ===================================================== HỘP THOẠI VÙNG -->
+<div id="zoneSheet" class="sheet hidden">
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <button class="icon" id="zoneCancel">✕</button>
+      <h2 id="zoneTitle">Vùng an toàn</h2>
+      <button class="btn small" id="zoneSave">Lưu</button>
+    </div>
+    <div id="zoneMap"></div>
+    <div class="sheet-body">
+      <p class="hint" id="zoneHint">Chạm lên bản đồ để đặt tâm vùng.</p>
+      <label class="field">
+        <span>Tên vùng</span>
+        <input type="text" id="zoneName" placeholder="Nhà, Cơ quan, Xe…">
+      </label>
+      <label class="field">
+        <span>Bán kính <b id="zoneRadiusLabel">150 m</b></span>
+        <input type="range" id="zoneRadius" min="30" max="2000" step="10" value="150">
+      </label>
+      <div class="row-actions">
+        <button class="btn ghost small" id="zoneHere">Lấy vị trí hiện tại</button>
+        <button class="btn ghost small" id="zoneLast">Lấy vị trí thẻ gần nhất</button>
+        <button class="btn ghost small danger-text" id="zoneClear">Bỏ vùng</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================================================== HỘP THOẠI LỊCH SỬ -->
+<div id="histSheet" class="sheet hidden">
+  <div class="sheet-inner">
+    <div class="sheet-head">
+      <button class="icon" id="histCancel">✕</button>
+      <h2 id="histTitle">Lịch sử</h2>
+      <span style="width:46px"></span>
+    </div>
+    <div class="sheet-body" id="histBody"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<div id="busy" class="busy hidden"><div class="spin"></div><span id="busyText">Đang đọc…</span></div>
+
+<!-- Che màn hình cho tới khi lõi Python nạp xong; lần đầu mở app mất vài giây. -->
+<div id="boot" class="busy">
+  <div class="spin"></div>
+  <span id="bootText">Đang khởi động lõi…<br><small>Lần đầu mở app mất vài giây.</small></span>
+  <button class="btn ghost small hidden" id="bootRetry">Thử lại</button>
+</div>
+
+<script src="vendor/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+# ---- Secrets / local config — NEVER commit ----
+local.properties
+secrets.json
+**/secrets.json
+*.keystore
+*.jks
+*.p12
+google-services.json
+config.json
+**/config.json
+
+# ---- Build output ----
+**/build/
+.gradle/
+**/.gradle/
+.kotlin/
+**/.kotlin/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# ---- Python ----
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ---- IDE / editor / OS ----
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# ---- Logs / scratch ----
+*.log
+*.out
