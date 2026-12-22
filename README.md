@@ -40,11 +40,14 @@ warranty**, and carries real risks. Do not install it unless you understand them
    **Do not use it to track vehicles, people, pets, or anything safety-critical.** For
    that, use a dedicated GPS device with a SIM.
 
-5. **Known failure mode — silent staleness.** When Google changes the protocol, a
-   location read can return *nothing* without an error. The map may keep showing an old
-   position, so a tag can look "at home" when tracking is actually dead. **Always treat
-   a quiet app as possibly broken, not as "all safe."** Making stale/failed reads loud
-   in the UI is a known TODO (see *Known limitations*).
+5. **Silent staleness — now surfaced, but stay skeptical.** A location read can return
+   *nothing* without an error (e.g. when Google changes the protocol, or simply when no
+   phone has passed the tag). The app now makes this **loud**: a stale fix greys its map
+   pin and labels it "DỮ LIỆU CŨ" (old data), the tag list shows a warning pill, a banner
+   and the health dot turn amber, and "read now" says plainly when a read brought **no new
+   position** — using the configurable `stale_hours` threshold. Still: if the whole app or
+   its background worker is dead, nothing updates at all, so **treat a totally quiet app as
+   possibly broken, not as "all safe."**
 
 6. **It likely violates Google's Terms of Service**, and automated sign-ins may get the
    Google account you use flagged or locked. That risk is yours. This project does **not**
@@ -70,6 +73,20 @@ alert**. Find Hub's built-in "Notify when left behind" only fires when a tag sep
 from your phone, not when it leaves a fixed place. Everything else — the tag hardware,
 the crowd network, the map data — belongs to other parties.
 
+## ☕ Buy me a coffee · Mời mình ly cà phê
+
+This is free and open source (GPL-3.0): reuse it, fork it, even ship a commercial version
+— as long as you keep it open and credit the sources. If it saved you some time and you'd
+like to say thanks, a coffee is always welcome (totally optional):
+
+<img src="docs/donate-qr.svg" alt="VietQR — TPBank — LE CHI HIEU — 0350 9540 701" width="280">
+
+- **Bank:** TPBank (VietQR / napas247)
+- **Account name:** LE CHI HIEU
+- **Account number:** `0350 9540 701`
+
+Scan with any Vietnamese banking app. Thank you! 🙏
+
 ## How it is built
 
 - UI is a web page (HTML/CSS/JS + Leaflet) running in a `WebView`, served from
@@ -83,6 +100,11 @@ the crowd network, the map data — belongs to other parties.
 
 Locations are decrypted **on the device**; Google and the strangers' phones only relay
 encrypted reports.
+
+A fuller architecture write-up (layers, the locate cycle, login, zones, background work,
+library patches) is in [`docs/kien-truc-android.md`](docs/kien-truc-android.md) — the
+diagrams render on GitHub. An interactive version is
+[`docs/kien-truc-android.html`](docs/kien-truc-android.html).
 
 ## Build
 
@@ -111,8 +133,11 @@ is the Android-device-request patch (see `gfmt/MODIFICATIONS.md`, item 1).
 
 ## Known limitations
 
-- Silent staleness is **not yet surfaced** in the UI (see warning #5). Until it is,
-  do not treat the absence of an alert as confirmation a tag is in place.
+- Silent staleness **is now surfaced** in the UI — stale or empty reads grey the map pin,
+  flag the tag, raise a banner + health dot, and "read now" reports when no new position
+  came back (threshold: `stale_hours`). Residual caveat: if the app process or its
+  WorkManager job never runs, there is nothing to raise the flag, so do not treat a
+  completely silent app as proof a tag is in place.
 - Find Hub network density varies by region and is untested in many places; latency may
   be large.
 - A tag is only locatable when a nearby Android phone reports it; there is no on-device

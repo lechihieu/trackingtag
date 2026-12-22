@@ -68,6 +68,22 @@ function fmtTime(ts) {
   return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+// "Dữ liệu cũ": quá stale_hours kể từ lần cuối thực sự có toạ độ.
+// Tính theo STATE.now (giờ máy chủ lúc chụp snapshot) để không lệch theo đồng hồ WebView.
+const STALE_COL = '#8b93a3';
+function staleLimitSec() { return (Number(STATE.settings && STATE.settings.stale_hours) || 0) * 3600; }
+function tagAgeSec(t) {
+  if (!t || !t.last_seen_ts) return Infinity;
+  const base = STATE.now || (Date.now() / 1000);
+  return Math.max(0, base - t.last_seen_ts);
+}
+function isStale(t) {
+  const lim = staleLimitSec();
+  if (lim <= 0) return false;              // người dùng tắt kiểm tra "mất tin"
+  if (!t || !t.last_seen_ts) return false; // chưa từng có vị trí: đã hiện "chưa có" riêng
+  return tagAgeSec(t) >= lim;
+}
+
 let _toastTimer = null;
 function toast(msg) {
   if (!msg) return;
@@ -170,10 +186,14 @@ function renderTags() {
   }
   host.innerHTML = tags.map((t) => {
     const st = t.state || 'unknown';
+    const stale = isStale(t);
     const hasZone = t.zone && t.zone.radius_m;
     const pills = [];
+    if (stale)
+      pills.push(`<span class="pill stale">⚠️ Dữ liệu cũ · ${fmtAgo(t.last_seen_ts)}</span>`);
     if (hasZone) {
-      pills.push(`<span class="pill ${st}">${ZONE_STATE_TEXT[st] || st}</span>`);
+      pills.push(`<span class="pill ${stale ? 'stale-state' : st}">${
+        (stale ? 'Lần cuối: ' : '') + (ZONE_STATE_TEXT[st] || st)}</span>`);
       pills.push(`<span class="pill">${esc(t.zone.name || 'vùng')} · bán kính ${fmtDist(t.zone.radius_m)}</span>`);
       if (t.last_distance_m != null)
         pills.push(`<span class="pill">cách tâm ${fmtDist(t.last_distance_m)}</span>`);
@@ -184,7 +204,7 @@ function renderTags() {
     if (t.kind === 'phone') pills.push('<span class="pill">điện thoại, không phải thẻ</span>');
     if (t.missing) pills.push('<span class="pill missing">Google không còn liệt kê</span>');
     if (t.fail_streak) pills.push(`<span class="pill missing">${t.fail_streak} lượt hỏng</span>`);
-    return `<div class="tag ${t.enabled ? '' : 'off'}" data-id="${esc(t.id)}">
+    return `<div class="tag ${t.enabled ? '' : 'off'}${stale ? ' stale' : ''}" data-id="${esc(t.id)}">
       <div class="tag-head">
         <div style="flex:1 1 auto;min-width:0">
           <div class="tag-name">${esc(t.name || t.id.slice(0, 8))}</div>
@@ -237,12 +257,20 @@ async function tagAction(act, id) {
     return;
   }
   if (act === 'locate') {
+    const before = t.last_seen_ts || 0;
     setBusy(true, `Đang hỏi Google vị trí "${t.name}"…\nViệc này có thể mất tới một phút.`);
     try {
       const r = await py('run_cycle', id);
       const res = (r.results || [])[0];
-      toast(res ? `${t.name}: ${res.message}` : (r.note || 'Xong'));
       await refresh();
+      const nt = (STATE.tags || []).find((x) => x.id === id) || t;
+      const gotNew = (nt.last_seen_ts || 0) > before;
+      if (!gotNew)
+        toast(`⚠️ ${t.name}: lượt đọc KHÔNG có vị trí mới. ` +
+          (nt.last_seen_ts ? `Vị trí trên bản đồ vẫn từ ${fmtAgo(nt.last_seen_ts)}.`
+                           : 'Chưa có vị trí nào cho thẻ này.'));
+      else
+        toast(res ? `${t.name}: ${res.message}` : (r.note || 'Xong'));
     } catch (e) { showError(e); }
     finally { setBusy(false); }
   }
@@ -264,16 +292,20 @@ $('#btnSync').onclick = async () => {
 $('#btnRefresh').onclick = async () => {
   const on = (STATE.tags || []).filter((t) => t.enabled);
   if (!on.length) { toast('Chưa bật theo dõi thẻ nào.'); return; }
+  const before = new Map(on.map((t) => [t.id, t.last_seen_ts || 0]));
   setBusy(true, `Đang đọc vị trí ${on.length} thẻ…\nMỗi thẻ có thể mất tới một phút.`);
   try {
     const r = await py('run_cycle');
     const bad = (r.results || []).filter((x) => !x.ok).length;
     const later = (r.skipped || []).length;
+    await refresh();
+    const noNew = (STATE.tags || []).filter(
+      (t) => t.enabled && before.has(t.id) && (t.last_seen_ts || 0) <= before.get(t.id)).length;
     toast((bad ? `Xong, ${bad}/${r.results.length} thẻ không đọc được.`
                : `Xong ${(r.results || []).length} thẻ.` +
                  (r.alerts && r.alerts.length ? ` ${r.alerts.length} cảnh báo.` : '')) +
-          (later ? ` Còn ${later} thẻ để lượt sau.` : ''));
-    await refresh();
+          (later ? ` Còn ${later} thẻ để lượt sau.` : '') +
+          (noNew ? ` ⚠️ ${noNew} thẻ không có vị trí mới.` : ''));
   } catch (e) { showError(e); }
   finally { setBusy(false); }
 };
@@ -346,15 +378,18 @@ function drawMap() {
   const focus = $('#mapFocus').value;
   (STATE.tags || []).forEach((t) => {
     if (focus && focus !== '*' && t.id !== focus) return;
-    const col = stateCol(t.state);
-    const zb = drawZone(t, col);
+    const stale = isStale(t);
+    const col = stale ? STALE_COL : stateCol(t.state);
+    const zb = drawZone(t, stateCol(t.state));
     if (zb) bounds.push(zb);
     if (t.last_lat != null) {
       if (t.last_accuracy)
         L.circle([t.last_lat, t.last_lon], { radius: t.last_accuracy, color: col,
           weight: 1, opacity: .4, fillColor: col, fillOpacity: .07 }).addTo(LAYERS.items);
-      L.marker([t.last_lat, t.last_lon], { icon: pinIcon(col) })
-        .bindPopup(`<b>${esc(t.name)}</b><br>${ZONE_STATE_TEXT[t.state] || ''}<br>` +
+      L.marker([t.last_lat, t.last_lon], { icon: pinIcon(col, stale ? 'stale' : '') })
+        .bindPopup(`<b>${esc(t.name)}</b><br>` +
+          (stale ? `<span style="color:#d08b00;font-weight:650">⚠️ DỮ LIỆU CŨ — có thể không còn ở đây</span><br>` : '') +
+          `${stale ? 'Lần cuối: ' : ''}${ZONE_STATE_TEXT[t.state] || ''}<br>` +
           `${fmtTime(t.last_seen_ts)} (${fmtAgo(t.last_seen_ts)})<br>` +
           (t.last_distance_m != null ? `cách tâm ${fmtDist(t.last_distance_m)}<br>` : '') +
           (t.last_accuracy ? `sai số ±${fmtDist(t.last_accuracy)}` : ''))
@@ -395,6 +430,9 @@ async function drawTrack() {
   LAYERS.route.clearLayers();
   const t = (STATE.tags || []).find((x) => x.id === trackState.id);
   const col = stateCol(t ? t.state : 'unknown');
+  const stale = t ? isStale(t) : false;
+  const liveCol = stale ? STALE_COL : col;
+  const liveCls = stale ? 'stale' : 'live';
   const sel = $('#mapFocus'); if (sel) sel.value = trackState.id;
   const bounds = [];
   if (t) { const zb = drawZone(t, col); if (zb) bounds.push(zb); }
@@ -432,13 +470,15 @@ async function drawTrack() {
   if (pts.length) {
     const last = pts[pts.length - 1], lc = coords[coords.length - 1];
     if (last.accuracy)
-      L.circle(lc, { radius: last.accuracy, color: col, weight: 1, opacity: .4,
-        fillColor: col, fillOpacity: .07 }).addTo(LAYERS.route);
-    L.marker(lc, { icon: pinIcon(col, 'live') })
-      .bindPopup(`<b>${esc(trackState.name)}</b><br>Mới nhất · ${fmtTime(last.ts)}<br>${fmtAgo(last.ts)}`)
+      L.circle(lc, { radius: last.accuracy, color: liveCol, weight: 1, opacity: .4,
+        fillColor: liveCol, fillOpacity: .07 }).addTo(LAYERS.route);
+    L.marker(lc, { icon: pinIcon(liveCol, liveCls) })
+      .bindPopup(`<b>${esc(trackState.name)}</b><br>` +
+        (stale ? `<span style="color:#d08b00;font-weight:650">⚠️ DỮ LIỆU CŨ</span><br>` : '') +
+        `Mới nhất · ${fmtTime(last.ts)}<br>${fmtAgo(last.ts)}`)
       .addTo(LAYERS.route);
   } else if (t && t.last_lat != null) {
-    L.marker([t.last_lat, t.last_lon], { icon: pinIcon(col, 'live') }).addTo(LAYERS.route);
+    L.marker([t.last_lat, t.last_lon], { icon: pinIcon(liveCol, liveCls) }).addTo(LAYERS.route);
     bounds.push(L.latLng(t.last_lat, t.last_lon).toBounds(240));
   }
 
@@ -843,7 +883,8 @@ async function refresh() {
     const a = STATE.auth || {};
     const dot = $('#healthDot');
     const outside = (STATE.tags || []).filter((t) => t.enabled && t.state === 'outside');
-    dot.className = 'dot ' + (!a.ready ? 'bad' : outside.length ? 'warn' : 'ok');
+    const stale = (STATE.tags || []).filter((t) => t.enabled && isStale(t));
+    dot.className = 'dot ' + (!a.ready ? 'bad' : outside.length ? 'warn' : stale.length ? 'warn' : 'ok');
 
     if (!a.ready) {
       banner('Chưa đăng nhập Google nên app chưa đọc được vị trí thẻ.', 'bad',
@@ -851,6 +892,10 @@ async function refresh() {
     } else if (outside.length) {
       banner(`${outside.length} thẻ đang ngoài vùng: ${outside.map((t) => t.name).join(', ')}`,
         'bad', 'Xem', () => go('tags'));
+    } else if (stale.length) {
+      banner(`${stale.length} thẻ chưa có vị trí mới quá ${STATE.settings.stale_hours || 0} giờ — ` +
+        `vị trí trên bản đồ có thể đã cũ: ${stale.map((t) => t.name).join(', ')}`,
+        '', 'Xem', () => go('tags'));
     } else if (SYS.notifications === false) {
       banner('Thông báo đang bị tắt, cảnh báo sẽ không hiện lên.', '', 'Bật',
         () => Native.requestNotif());
