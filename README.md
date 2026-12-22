@@ -73,6 +73,18 @@ alert**. Find Hub's built-in "Notify when left behind" only fires when a tag sep
 from your phone, not when it leaves a fixed place. Everything else — the tag hardware,
 the crowd network, the map data — belongs to other parties.
 
+## Screenshots
+
+Tracking a few tags in Ho Chi Minh City. **Map locations are blurred and the Google account is hidden here for privacy** — the app itself shows them in full.
+
+| Tags & per-tag zones | Alerts (geofence + read errors) | Settings |
+|:---:|:---:|:---:|
+| ![Tag list with per-tag zone states](docs/screenshots/cards.jpg) | ![Alert feed](docs/screenshots/alerts.jpg) | ![Settings screen](docs/screenshots/settings.jpg) |
+
+| Live map — all tags & zones | Route history for one tag |
+|:---:|:---:|
+| ![Map overview, locations blurred](docs/screenshots/map-overview.jpg) | ![Route history, locations blurred](docs/screenshots/map-route.jpg) |
+
 <a id="donate"></a>
 
 ## ☕ Buy me a coffee · Mời mình ly cà phê
