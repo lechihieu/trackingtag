@@ -75,11 +75,11 @@ the crowd network, the map data — belongs to other parties.
 
 ## Screenshots
 
-A few tags tracked around Ho Chi Minh City. *(The Google account email is hidden for privacy.)*
+A few demo tags around Ho Chi Minh City, on a throwaway account. Left to right: the splash
+screen, the tag list with each tag's zone state (in zone / out of zone / stale), the map
+with all tags and a safe zone, the zone editor, and settings.
 
-| Tags & zones | Alerts | Settings | Map — all tags | Route history |
-|:---:|:---:|:---:|:---:|:---:|
-| ![Tags and zones](docs/screenshots/cards.jpg) | ![Alerts](docs/screenshots/alerts.jpg) | ![Settings](docs/screenshots/settings.jpg) | ![Map, all tags](docs/screenshots/map-overview.jpg) | ![Route history](docs/screenshots/map-route.jpg) |
+![Finder Tag — splash, tag list, map, zone editor and settings](docs/screenshots/overview.png)
 
 <a id="donate"></a>
 

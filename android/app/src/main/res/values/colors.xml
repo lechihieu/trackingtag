@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#1C2333</color>
-    <color name="app_bg">#0F1115</color>
+    <!-- Nền icon launcher: xanh Google (primary-container). Mark màu trắng. -->
+    <color name="ic_launcher_background">#0842A0</color>
+    <!-- Nền app = surface tối của Google (khớp splash + WebView, không loé trắng). -->
+    <color name="app_bg">#131314</color>
+    <!-- Màu thanh điều hướng hệ thống = màu thanh tab (surface-container). -->
+    <color name="nav_bg">#1E1F20</color>
 </resources>

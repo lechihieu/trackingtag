@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Nền tối ngay từ lúc mở, để không loé trắng trước khi WebView vẽ xong. -->
+    <!-- Nền tối ngay từ lúc mở, để không loé trắng trước khi WebView vẽ xong.
+         Splash chuẩn Android 12+ nằm ở values-v31/themes.xml. -->
     <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/app_bg</item>
         <item name="android:statusBarColor">@color/app_bg</item>
-        <item name="android:navigationBarColor">#12151B</item>
+        <item name="android:navigationBarColor">@color/nav_bg</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>

@@ -3,18 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#131314">
+<meta name="color-scheme" content="dark">
 <title>Finder Tag</title>
 <link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 
+<!-- Bộ icon SVG (Material Symbols). Dùng qua <use href="#ic-..."> — app.js không đụng tới. -->
+<svg width="0" height="0" aria-hidden="true" style="position:absolute;overflow:hidden"><defs>
+<symbol id="ic-refresh" viewBox="0 0 24 24"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4C7.58 4 4 7.58 4 12s3.58 8 8 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></symbol>
+<symbol id="ic-tag" viewBox="0 0 24 24"><path d="M21.41 11.41 12.58 2.58A2 2 0 0 0 11.17 2H4a2 2 0 0 0-2 2v7.17a2 2 0 0 0 .59 1.41l8.83 8.83a2 2 0 0 0 2.82 0l7.17-7.17a2 2 0 0 0 0-2.83zM6.5 8A1.5 1.5 0 1 1 8 6.5 1.5 1.5 0 0 1 6.5 8z"/></symbol>
+<symbol id="ic-map" viewBox="0 0 24 24"><path d="M20.5 3l-.16.03L15 5.1 9 3 3.36 4.9c-.21.07-.36.25-.36.48V20.5c0 .28.22.5.5.5l.16-.03L9 18.9l6 2.1 5.64-1.9c.21-.07.36-.25.36-.48V3.5c0-.28-.22-.5-.5-.5zM15 19l-6-2.11V5l6 2.11V19z"/></symbol>
+<symbol id="ic-history" viewBox="0 0 24 24"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8z"/></symbol>
+<symbol id="ic-settings" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.488.488 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></symbol>
+<symbol id="ic-fit" viewBox="0 0 24 24"><path d="M3 5v4h2V5h4V3H5c-1.1 0-2 .9-2 2zm2 10H3v4c0 1.1.9 2 2 2h4v-2H5v-4zm14 4h-4v2h4c1.1 0 2-.9 2-2v-4h-2v4zm0-16h-4v2h4v4h2V5c0-1.1-.9-2-2-2z"/></symbol>
+<symbol id="ic-close" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></symbol>
+</defs></svg>
+
 <header id="top">
   <div class="brand">
     <span class="dot" id="healthDot"></span>
     <h1>Finder Tag</h1>
   </div>
-  <button class="icon" id="btnRefresh" title="Đọc vị trí ngay">↻</button>
+  <button class="icon" id="btnRefresh" title="Đọc vị trí ngay"><svg class="ic" aria-hidden="true"><use href="#ic-refresh"/></svg></button>
 </header>
 
 <div id="banner" class="banner hidden"></div>
@@ -59,7 +72,7 @@
     </div>
 
     <!-- nút phụ góc dưới phải -->
-    <button class="fab" id="btnFit" title="Vừa khung">⤢</button>
+    <button class="fab" id="btnFit" title="Vừa khung"><svg class="ic" aria-hidden="true"><use href="#ic-fit"/></svg></button>
   </section>
 
   <!-- ===================================================== NHẬT KÝ -->
@@ -166,17 +179,17 @@
 </main>
 
 <nav id="tabs">
-  <button class="on" data-v="tags"><b>◎</b><span>Thẻ</span></button>
-  <button data-v="map"><b>▲</b><span>Bản đồ</span></button>
-  <button data-v="log"><b>≡</b><span>Nhật ký</span></button>
-  <button data-v="set"><b>⚙</b><span>Cài đặt</span></button>
+  <button class="on" data-v="tags"><b><svg class="ic" aria-hidden="true"><use href="#ic-tag"/></svg></b><span>Thẻ</span></button>
+  <button data-v="map"><b><svg class="ic" aria-hidden="true"><use href="#ic-map"/></svg></b><span>Bản đồ</span></button>
+  <button data-v="log"><b><svg class="ic" aria-hidden="true"><use href="#ic-history"/></svg></b><span>Nhật ký</span></button>
+  <button data-v="set"><b><svg class="ic" aria-hidden="true"><use href="#ic-settings"/></svg></b><span>Cài đặt</span></button>
 </nav>
 
 <!-- ===================================================== HỘP THOẠI VÙNG -->
 <div id="zoneSheet" class="sheet hidden">
   <div class="sheet-inner">
     <div class="sheet-head">
-      <button class="icon" id="zoneCancel">✕</button>
+      <button class="icon" id="zoneCancel" title="Đóng"><svg class="ic" aria-hidden="true"><use href="#ic-close"/></svg></button>
       <h2 id="zoneTitle">Vùng an toàn</h2>
       <button class="btn small" id="zoneSave">Lưu</button>
     </div>
@@ -204,7 +217,7 @@
 <div id="histSheet" class="sheet hidden">
   <div class="sheet-inner">
     <div class="sheet-head">
-      <button class="icon" id="histCancel">✕</button>
+      <button class="icon" id="histCancel" title="Đóng"><svg class="ic" aria-hidden="true"><use href="#ic-close"/></svg></button>
       <h2 id="histTitle">Lịch sử</h2>
       <span style="width:46px"></span>
     </div>
@@ -217,7 +230,18 @@
 
 <!-- Che màn hình cho tới khi lõi Python nạp xong; lần đầu mở app mất vài giây. -->
 <div id="boot" class="busy">
-  <div class="spin"></div>
+  <div class="boot-mark">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+        <path d="M9.2 14.6a4.3 4.3 0 0 1 0-6.2"/>
+        <path d="M14.8 8.4a4.3 4.3 0 0 1 0 6.2"/>
+        <path d="M6.5 17a8 8 0 0 1 0-11"/>
+        <path d="M17.5 6a8 8 0 0 1 0 11"/>
+      </g>
+      <circle cx="12" cy="11.5" r="2.5" fill="currentColor"/>
+    </svg>
+  </div>
+  <div class="boot-name">Finder Tag</div>
   <span id="bootText">Đang khởi động lõi…<br><small>Lần đầu mở app mất vài giây.</small></span>
   <button class="btn ghost small hidden" id="bootRetry">Thử lại</button>
 </div>
