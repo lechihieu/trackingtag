@@ -33,6 +33,20 @@ def classify(distance, accuracy, radius, use_accuracy):
     return "outside"
 
 
+FUTURE_SLACK_S = 900     # ts vượt now quá mức này coi là hỏng (đồng hồ lệch / báo cáo rác)
+
+
+def valid_fix(lat, lon):
+    """Toạ độ có thể có thật: trong miền, không NaN, không phải (0, 0)."""
+    try:
+        lat, lon = float(lat), float(lon)
+    except (TypeError, ValueError):
+        return False
+    if lat != lat or lon != lon:
+        return False
+    return -90 <= lat <= 90 and -180 <= lon <= 180 and not (lat == 0 and lon == 0)
+
+
 def evaluate(cfg, con, tag, reports, now=None):
     """Ghi báo cáo mới vào CSDL, cập nhật trạng thái vùng của một thẻ.
 
@@ -48,6 +62,11 @@ def evaluate(cfg, con, tag, reports, now=None):
     has_zone = bool(zone) and radius > 0 and zone.get("lat") is not None
     use_accuracy = bool(cfg.get("use_accuracy", True))
     alerts = []
+
+    # Mốc ts của điểm có toạ độ mới nhất ĐÃ LƯU (bỏ ts tương lai), lấy trước khi ghi lượt này.
+    prev_fix_ts = con.execute(
+        "SELECT MAX(ts) FROM locations WHERE tag_id=? AND lat IS NOT NULL AND ts<=?",
+        (tag["id"], now + FUTURE_SLACK_S)).fetchone()[0] or 0
 
     # ---- ghi mọi báo cáo, tính khoảng cách
     rows = []
@@ -66,8 +85,9 @@ def evaluate(cfg, con, tag, reports, now=None):
             " semantic, distance_m, zone_state, fetched_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", rows)
 
     # ---- chọn báo cáo có toạ độ mới nhất
-    fixes = [r for r in reports if r.get("lat") is not None]
-    fixes.sort(key=lambda r: r["ts"])
+    fixes = [r for r in reports
+             if r.get("lat") is not None and valid_fix(r["lat"], r["lon"])]
+    fixes.sort(key=lambda r: (r["ts"], 1 if r.get("own") else 0))
     newest_ts = max((r["ts"] for r in reports), default=0)
 
     if not fixes:
@@ -86,6 +106,16 @@ def evaluate(cfg, con, tag, reports, now=None):
                 "alerts": alerts, "newest_ts": newest_ts}
 
     latest = fixes[-1]
+    # Mốc đã bị ts tương lai đầu độc thì bỏ, nếu không sẽ chặn mọi báo cáo thật về sau.
+    if (tag.get("last_seen_ts") or 0) > now + FUTURE_SLACK_S:
+        tag["last_seen_ts"] = 0
+    if (tag.get("last_eval_ts") or 0) > now + FUTURE_SLACK_S:
+        tag["last_eval_ts"] = 0
+    if latest["ts"] < prev_fix_ts and tag.get("last_lat") is not None:
+        # Gói này chỉ có báo cáo CŨ hơn điểm đã lưu: không kéo ghim lùi về chỗ cũ.
+        return {"state": tag.get("state", "unknown"),
+                "message": "Không có vị trí mới. Giữ vị trí đang hiện.",
+                "alerts": alerts, "newest_ts": newest_ts}
     tag["last_seen_ts"] = max(tag.get("last_seen_ts") or 0, latest["ts"])
     tag["last_lat"] = latest["lat"]
     tag["last_lon"] = latest["lon"]
@@ -125,7 +155,7 @@ def evaluate(cfg, con, tag, reports, now=None):
         if old_state != "outside":
             alerts.append({
                 "kind": "outside",
-                "title": f"⚠️ {tag['name']} RA KHỎI {zone_name}",
+                "title": f"{tag['name']} RA KHỎI {zone_name}",
                 "body": f"Cách tâm {fmt_dist(dist)} (bán kính {fmt_dist(radius)}), "
                         f"sai số ±{fmt_dist(latest.get('accuracy') or 0)}.",
                 "url": url, "lat": latest["lat"], "lon": latest["lon"], "distance_m": dist,
@@ -134,7 +164,7 @@ def evaluate(cfg, con, tag, reports, now=None):
         elif remind_every > 0 and reminded >= remind_every:
             alerts.append({
                 "kind": "outside_remind",
-                "title": f"⚠️ {tag['name']} vẫn ngoài {zone_name}",
+                "title": f"{tag['name']} vẫn ngoài {zone_name}",
                 "body": f"Cách tâm {fmt_dist(dist)}.",
                 "url": url, "lat": latest["lat"], "lon": latest["lon"], "distance_m": dist,
             })
@@ -148,7 +178,7 @@ def evaluate(cfg, con, tag, reports, now=None):
     if old_state == "outside" and cfg.get("notify_back_inside", True):
         alerts.append({
             "kind": "inside",
-            "title": f"✅ {tag['name']} đã về {zone_name}",
+            "title": f"{tag['name']} đã về {zone_name}",
             "body": f"Cách tâm {fmt_dist(dist)}.",
             "url": url, "lat": latest["lat"], "lon": latest["lon"], "distance_m": dist,
         })
@@ -175,7 +205,7 @@ def check_stale(cfg, tag, now=None):
     tag["stale_alerted"] = now
     return {
         "kind": "stale",
-        "title": f"🔇 Mất tin {tag['name']}",
+        "title": f"Mất tin {tag['name']}",
         "body": f"Đã {age_h:.1f} giờ không có vị trí mới. Có thể thẻ hết pin, "
                 f"hoặc không có điện thoại Android nào đi ngang.",
         "url": None,

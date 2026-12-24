@@ -6,10 +6,13 @@ import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -25,16 +28,25 @@ class TrackerWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val ctx = applicationContext
         val t0 = System.currentTimeMillis()
+        val fast = inputData.getBoolean("fast", false)
         var note: String
 
         try {
-            val raw = Py.callQueued(ctx, "run_cycle", emptyList())
+            // Lượt nhanh chỉ đọc lại thẻ đang ngoài vùng: run_cycle(None, outside_only=True).
+            val args: List<Any?> = if (fast) listOf(null, true) else emptyList()
+            val raw = Py.callQueued(ctx, "run_cycle", args)
             val o = JSONObject(raw)
             val alerts = o.optJSONArray("alerts")
             if (alerts != null) {
                 for (i in 0 until alerts.length()) {
                     Notifier.fire(ctx, alerts.getJSONObject(i))
                 }
+            }
+            // Còn thẻ ngoài vùng thì hẹn lượt đọc nhanh kế tiếp; hết thì dừng vòng nhanh.
+            if (o.optBoolean("any_outside", false)) {
+                scheduleFast(ctx, o.optInt("outside_interval_minutes", 5))
+            } else {
+                cancelFast(ctx)
             }
             note = if (o.optBoolean("ok")) {
                 val results = o.optJSONArray("results")
@@ -54,7 +66,7 @@ class TrackerWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
         }
 
         Prefs.of(ctx).edit().putLong(Prefs.LAST_WORKER_AT, System.currentTimeMillis()).apply()
-        logLine(ctx, note, System.currentTimeMillis() - t0)
+        logLine(ctx, (if (fast) "[nhanh] " else "") + note, System.currentTimeMillis() - t0)
         Result.success()
     }
 
@@ -77,6 +89,7 @@ class TrackerWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
 
     companion object {
         const val NAME = "finder-tag-cycle"
+        const val FAST_NAME = "finder-tag-fast"
 
         /** Đặt hoặc đổi lịch chạy nền. Android không cho chu kỳ dưới 15 phút. */
         fun schedule(ctx: Context, minutes: Int) {
@@ -101,7 +114,35 @@ class TrackerWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ct
 
         fun cancel(ctx: Context) {
             WorkManager.getInstance(ctx).cancelUniqueWork(NAME)
+            cancelFast(ctx)
             Prefs.of(ctx).edit().putBoolean(Prefs.SCHEDULED, false).apply()
+        }
+
+        /**
+         * Hẹn một lượt đọc nhanh (chạy một lần) khi đang có thẻ ngoài vùng.
+         * Dùng OneTimeWork nên không vướng trần 15 phút của lịch định kỳ. Lượt
+         * này khi chạy xong sẽ tự hẹn lượt kế nếu thẻ vẫn còn ngoài vùng, và tự
+         * dừng khi mọi thẻ đã về vùng. Lịch định kỳ vẫn chạy song song và sẽ
+         * bật lại vòng nhanh nếu nó bị hệ thống cắt.
+         */
+        fun scheduleFast(ctx: Context, minutes: Int) {
+            val m = minutes.coerceAtLeast(2).toLong()
+            val req = OneTimeWorkRequestBuilder<TrackerWorker>()
+                .setInitialDelay(m, TimeUnit.MINUTES)
+                .setInputData(workDataOf("fast" to true))
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                )
+                .addTag(FAST_NAME)
+                .build()
+            WorkManager.getInstance(ctx)
+                .enqueueUniqueWork(FAST_NAME, ExistingWorkPolicy.REPLACE, req)
+        }
+
+        fun cancelFast(ctx: Context) {
+            WorkManager.getInstance(ctx).cancelUniqueWork(FAST_NAME)
         }
     }
 }

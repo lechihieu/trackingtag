@@ -6,6 +6,7 @@ modifies GPL-3.0 code. The components below are included in the **source tree**:
 | Component | License | Location | Notes |
 |---|---|---|---|
 | **GoogleFindMyTools** | **GPL-3.0** | `android/app/src/main/python/gfmt/` | **Modified** — see `android/app/src/main/python/gfmt/MODIFICATIONS.md`. Upstream: https://github.com/leonboe1/GoogleFindMyTools |
+| **firebase-messaging** | MIT | `android/app/src/main/python/gfmt/Auth/firebase_messaging/` | © 2017 Matthieu Lemoine, © 2023 Steven Beth. Vendored via GoogleFindMyTools; the FCM-receive fix is listed in `.../gfmt/MODIFICATIONS.md`. Upstream: https://github.com/sdb9696/firebase-messaging |
 | **Leaflet** | BSD-2-Clause | `android/app/src/main/assets/ui/vendor/` | © Volodymyr Agafonkin and Leaflet contributors — https://leafletjs.com |
 | **pyscrypt** | MIT | `android/localwheels/pyscrypt-*.whl` | Prebuilt wheel (Chaquopy can't build the sdist) |
 | **http_ece** | MPL-2.0 | `android/localwheels/http_ece-*.whl` | Prebuilt wheel, pinned to 1.2.1 |

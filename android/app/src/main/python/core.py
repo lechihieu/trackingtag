@@ -417,6 +417,11 @@ def _fetch_tags():
 
 # ================================================================== định vị
 
+_LOCATE_GRACE_S = 12       # nghe TỐI ĐA ngần này sau gói đầu để nhận gói đẩy tiếp của cùng yêu cầu
+_FRESH_WINDOW_S = 180      # đã có fix mới hơn ngần này thì dừng nghe sớm (khỏi chờ vô ích)
+_FUTURE_SLACK_S = 900      # báo cáo có ts vượt now quá mức này là hỏng, bỏ
+
+
 def _locate(canonic_id, timeout, as_android=True, limit=20):
     """Gửi yêu cầu định vị rồi chờ Google đẩy kết quả về qua FCM."""
     from NovaApi.ExecuteAction.nbe_execute_action import create_action_request, serialize_action_request
@@ -441,11 +446,47 @@ def _locate(canonic_id, timeout, as_android=True, limit=20):
         _nova("nbe_execute_action", payload, limit=limit)
 
         try:
-            update = q.get(timeout=timeout)
+            first = q.get(timeout=timeout)
         except queue.Empty:
             raise TimeoutError(f"Không nhận được phản hồi sau {timeout:.0f} giây. "
                                f"Có thể thẻ chưa được điện thoại nào nhìn thấy.")
-        return _decode(update)
+
+        merged, seen = [], set()
+
+        def _absorb(update, idx):
+            try:
+                got = _decode(update)
+            except Exception as e:                  # noqa: BLE001
+                if idx == 0:
+                    raise                           # gói đầu hỏng thì báo như cũ
+                log(f"Bỏ gói đẩy thêm không giải mã được: {e}", "warn")
+                return
+            for r in got:
+                k = (r["ts"], r["lat"], r["lon"], r["semantic"])
+                if k not in seen:
+                    seen.add(k)
+                    merged.append(r)
+
+        _absorb(first, 0)
+        # Gói đầu thường về sau ~2 giây và có thể chỉ là dữ liệu Google đã cache sẵn. Nghe thêm
+        # các gói đẩy tiếp của CÙNG yêu cầu thay vì vứt đi — nhưng dừng sớm ngay khi đã có một
+        # fix đủ mới, để ca khoẻ mạnh không phải chờ vô ích.
+        n = 1
+        fresh_cut = int(time.time()) - _FRESH_WINDOW_S
+        end = time.time() + _LOCATE_GRACE_S
+        while not any(r["lat"] is not None and r["ts"] >= fresh_cut for r in merged):
+            left = end - time.time()
+            if left <= 0:
+                break
+            try:
+                nxt = q.get(timeout=left)
+            except queue.Empty:
+                break
+            n += 1
+            _absorb(nxt, n - 1)
+        log(f"Google đẩy {n} gói cho một yêu cầu định vị")
+        merged.sort(key=lambda r: r["ts"])
+        return merged
     finally:
         _Fcm.drop(request_uuid)
 
@@ -463,14 +504,25 @@ def _decode(update):
     is_mcu = dl.is_mcu_tracker(reg)
     proto = update.deviceMetadata.information.locationInformation.reports.recentLocationAndNetworkLocations
 
-    locs = list(proto.networkLocations)
-    times = list(proto.networkLocationTimestamps)
-    if proto.HasField("recentLocation"):
-        locs.append(proto.recentLocation)
-        times.append(proto.recentLocationTimestamp)
+    # Ghép mạng theo chỉ số TRƯỚC, rồi mới thêm recentLocation thành một cặp riêng:
+    # mảng lệch độ dài thì recent không bị ghép nhầm hay cắt mất.
+    nl, nt = list(proto.networkLocations), list(proto.networkLocationTimestamps)
+    if len(nl) != len(nt):
+        log(f"Lệch mảng: {len(nl)} vị trí / {len(nt)} mốc thời gian", "warn")
+    pairs = list(zip(nl, nt))
+    has_recent = proto.HasField("recentLocation")
+    if has_recent:
+        if proto.HasField("recentLocationTimestamp") and proto.recentLocationTimestamp.seconds:
+            pairs.append((proto.recentLocation, proto.recentLocationTimestamp))
+        else:
+            log("recentLocation thiếu mốc thời gian, bỏ qua", "warn")
+    now_s = int(time.time())
 
     out = []
-    for loc, t in zip(locs, times):
+    for loc, t in pairs:
+        if t.seconds == 0 or t.seconds > now_s + _FUTURE_SLACK_S:
+            log(f"Bỏ báo cáo có mốc thời gian vô lý (ts={t.seconds})", "warn")
+            continue
         base = {"ts": int(t.seconds), "status": Common_pb2.Status.Name(loc.status),
                 "lat": None, "lon": None, "accuracy": None, "alt": None,
                 "own": None, "semantic": ""}
@@ -497,6 +549,13 @@ def _decode(update):
                     own=bool(report.isOwnReport))
         out.append(base)
     out.sort(key=lambda r: r["ts"])
+    # Một dòng chẩn đoán mỗi gói, để lần chạy thật cho biết Google trả gì.
+    st = {}
+    for r in out:
+        st[r["status"]] = st.get(r["status"], 0) + 1
+    log(f"Gói: {len(nl)} mạng, recent={'có' if has_recent else 'không'}, "
+        f"{len(out)} giải mã được {st}, own={sum(1 for r in out if r['own'])}, "
+        f"ts {out[0]['ts'] if out else '-'}..{out[-1]['ts'] if out else '-'}")
     return out
 
 
@@ -697,7 +756,7 @@ def _run_one(cfg, con, tag, now):
         if need and tag["fail_streak"] == need:
             alerts.append({
                 "kind": "fail",
-                "title": f"❗ Không đọc được {tag['name']}",
+                "title": f"Không đọc được {tag['name']}",
                 "body": f"{tag['fail_streak']} lượt liên tiếp thất bại. Lý do gần nhất: {msg}",
                 "url": None,
             })
@@ -718,17 +777,30 @@ def _run_one(cfg, con, tag, now):
 
 
 @api
-def run_cycle(only_tag=None):
+def run_cycle(only_tag=None, outside_only=False):
     """Một lượt đọc đầy đủ. Kotlin gọi từ việc chạy nền hoặc khi bấm nút.
 
-    Trả về JSON, trong đó "alerts" là các thông báo Kotlin cần bắn lên.
+    outside_only=True là lượt đọc nhanh: chỉ đọc lại những thẻ đang ngoài vùng.
+    Trả về JSON, trong đó "alerts" là các thông báo Kotlin cần bắn lên, còn
+    "any_outside"/"outside_interval_minutes" để Kotlin quyết định lịch đọc nhanh.
     """
     cfg = store.load_config()
-    tags = [t for t in cfg.get("tags", []) if t.get("enabled")]
+    try:
+        out_iv = int(cfg.get("outside_interval_minutes") or 5)
+    except (TypeError, ValueError):
+        out_iv = 5
+    out_iv = max(2, out_iv)   # sàn 2 phút: dưới nữa gần như gọi API Google liên tục
+    enabled = [t for t in cfg.get("tags", []) if t.get("enabled")]
+    tags = enabled
     if only_tag:
         tags = [t for t in cfg.get("tags", []) if t.get("id") == only_tag]
+    elif outside_only:
+        tags = [t for t in enabled if t.get("state") == "outside"]
     if not tags:
-        return _ok(results=[], alerts=[], note="Chưa bật theo dõi thẻ nào.")
+        note = "Không còn thẻ nào ngoài vùng." if outside_only else "Chưa bật theo dõi thẻ nào."
+        return _ok(results=[], alerts=[], note=note,
+                   any_outside=any(t.get("state") == "outside" for t in enabled),
+                   outside_interval_minutes=out_iv)
 
     try:
         _require_auth()
@@ -738,13 +810,14 @@ def run_cycle(only_tag=None):
             store.add_event(con, "", "auth", "Cần đăng nhập lại", str(e))
         con.close()
         return json.dumps({"ok": False, "code": "auth", "error": str(e), "alerts": [{
-            "kind": "auth", "title": "🔑 Cần đăng nhập lại",
+            "kind": "auth", "title": "Cần đăng nhập lại",
             "body": str(e), "url": None,
         }]}, ensure_ascii=False)
 
     now = int(time.time())
     con = store.db()
     results, alerts = [], []
+    auth_failed = False
     gap = float(cfg.get("gap_seconds") or 15)
 
     # Android dừng việc chạy nền sau khoảng 10 phút. Nhiều thẻ thì một lượt
@@ -772,10 +845,11 @@ def run_cycle(only_tag=None):
             except AuthNeeded as e:
                 # Lỗi đăng nhập thì dừng hẳn lượt này, không thử thẻ còn lại.
                 store.add_event(con, tag["id"], "auth", "Cần đăng nhập lại", str(e))
-                alerts.append({"kind": "auth", "title": "🔑 Cần đăng nhập lại",
+                alerts.append({"kind": "auth", "title": "Cần đăng nhập lại",
                                "body": str(e), "url": None})
                 results.append({"id": tag["id"], "name": tag["name"], "ok": False,
                                 "message": str(e), "state": tag.get("state", "unknown")})
+                auth_failed = True
                 break
             res.update(id=tag["id"], name=tag["name"])
             results.append(res)
@@ -799,9 +873,20 @@ def run_cycle(only_tag=None):
             pass
         con.close()
     store.save_config(cfg)
+    # Chỉ bật vòng đọc nhanh cho thẻ đang ngoài vùng VÀ còn báo tin gần đây. Thẻ im
+    # lâu hơn ngưỡng mất tin (hết pin/mất sóng) thì lùi về nhịp thường, khỏi gọi
+    # Google vô tận. Lỗi đăng nhập giữa lượt cũng dừng vòng nhanh (để khỏi bắn
+    # thông báo "đăng nhập lại" mỗi vài phút); nhịp thường vẫn thử lại.
+    stale_s = float(cfg.get("stale_hours") or 0) * 3600
+    any_outside = (not auth_failed) and any(
+        t.get("state") == "outside"
+        and (stale_s <= 0 or (now - (t.get("last_seen_ts") or 0)) < stale_s)
+        for t in cfg.get("tags", []) if t.get("enabled"))
     log(f"Xong một lượt: {len(results)} thẻ, {len(alerts)} cảnh báo"
-        + (f", hoãn {len(skipped)} thẻ sang lượt sau" if skipped else ""))
-    return _ok(results=results, alerts=alerts, at=now, skipped=skipped)
+        + (f", hoãn {len(skipped)} thẻ sang lượt sau" if skipped else "")
+        + (", còn thẻ ngoài vùng" if any_outside else ""))
+    return _ok(results=results, alerts=alerts, at=now, skipped=skipped,
+               any_outside=any_outside, outside_interval_minutes=out_iv)
 
 
 # ================================================================== dữ liệu cho giao diện

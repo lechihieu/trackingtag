@@ -66,7 +66,8 @@ choice.
 - Alerts when a tag's reported position leaves its zone (with an "uncertain" state when
   the report's accuracy straddles the edge, to avoid false alarms).
 - Keeps a local history (SQLite) and draws tags + routes on a Leaflet map.
-- Runs periodic background reads via WorkManager.
+- Runs periodic background reads via WorkManager, and switches to a faster,
+  configurable interval (default 5 minutes) while a tag is outside its zone.
 
 The single thing it adds over Google's own Find Hub app is the **per-tag geofence
 alert**. Find Hub's built-in "Notify when left behind" only fires when a tag separates

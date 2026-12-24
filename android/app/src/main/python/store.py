@@ -14,6 +14,7 @@ _LOCK = threading.RLock()
 
 DEFAULTS = {
     "interval_minutes": 30,      # chu kỳ đọc vị trí
+    "outside_interval_minutes": 5,  # đọc dày hơn khi có thẻ đang ngoài vùng (phút)
     "use_accuracy": True,        # trừ sai số trước khi kết luận ra khỏi vùng
     "remind_every_minutes": 120, # nhắc lại khi vẫn đang ngoài vùng
     "notify_back_inside": True,  # báo cả khi về lại vùng

@@ -8,6 +8,9 @@ secrets.json
 google-services.json
 config.json
 **/config.json
+keystore.properties
+**/keystore.properties
+signing/
 
 # ---- Build output ----
 **/build/

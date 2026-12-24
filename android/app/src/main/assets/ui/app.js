@@ -174,6 +174,27 @@ $$('#tabs button').forEach((b) => b.onclick = () => {
   go(b.dataset.v);
 });
 
+// Biểu tượng nhận dạng theo loại thẻ (chỉ hiển thị — như Google Find Hub tự gán
+// theo loại thiết bị). Suy từ kind + tên thẻ; không khớp thì dùng icon thẻ chung.
+function tagIcon(t) {
+  if (t && t.kind === 'phone') return 'ic-phone';
+  const s = (((t && t.name) || '') + ' ' + ((t && t.kind) || '')).toLowerCase();
+  const rules = [
+    [/chìa|khoá|khóa|\bkey\b|keys/, 'ic-key'],
+    [/ô ?tô|\boto\b|xe hơi|xe hoi|\bcar\b|\bauto\b/, 'ic-car'],
+    [/xe máy|xe may|mô ?tô|\bmoto\b|motorbike|honda|yamaha|vespa|\bsh\b|vision|wave|lead/, 'ic-motorbike'],
+    [/xe đạp|xe dap|bicycle|pedal|\bbike\b/, 'ic-bike'],
+    [/ba ?lô|ba ?lo|balo|backpack|túi|\bbag\b|cặp sách/, 'ic-bag'],
+    [/\bví\b|wallet|bóp/, 'ic-wallet'],
+    [/vali|va li|luggage|hành lý|hanh ly|suitcase/, 'ic-luggage'],
+    [/tai nghe|headphone|headset|airpod|earbud|\bbuds\b/, 'ic-headphones'],
+    [/điện thoại|dien thoai|phone|smartphone|tablet|ipad/, 'ic-phone'],
+    [/chó|mèo|\bpet\b|thú cưng|thu cung|\bcún\b|boss/, 'ic-pet'],
+  ];
+  for (const [re, ic] of rules) if (re.test(s)) return ic;
+  return 'ic-tag';
+}
+
 // =================================================================== màn hình THẺ
 function renderTags() {
   const host = $('#tagList');
@@ -190,7 +211,7 @@ function renderTags() {
     const hasZone = t.zone && t.zone.radius_m;
     const pills = [];
     if (stale)
-      pills.push(`<span class="pill stale">⚠️ Dữ liệu cũ · ${fmtAgo(t.last_seen_ts)}</span>`);
+      pills.push(`<span class="pill stale">Dữ liệu cũ · ${fmtAgo(t.last_seen_ts)}</span>`);
     if (hasZone) {
       pills.push(`<span class="pill ${stale ? 'stale-state' : st}">${
         (stale ? 'Lần cuối: ' : '') + (ZONE_STATE_TEXT[st] || st)}</span>`);
@@ -206,6 +227,7 @@ function renderTags() {
     if (t.fail_streak) pills.push(`<span class="pill missing">${t.fail_streak} lượt hỏng</span>`);
     return `<div class="tag ${t.enabled ? '' : 'off'}${stale ? ' stale' : ''}" data-id="${esc(t.id)}">
       <div class="tag-head">
+        <div class="tag-ic"><svg class="ic" aria-hidden="true"><use href="#${tagIcon(t)}"/></svg></div>
         <div style="flex:1 1 auto;min-width:0">
           <div class="tag-name">${esc(t.name || t.id.slice(0, 8))}</div>
           <div class="tag-sub">Vị trí mới nhất: ${fmtAgo(t.last_seen_ts)}${
@@ -266,7 +288,7 @@ async function tagAction(act, id) {
       const nt = (STATE.tags || []).find((x) => x.id === id) || t;
       const gotNew = (nt.last_seen_ts || 0) > before;
       if (!gotNew)
-        toast(`⚠️ ${t.name}: lượt đọc KHÔNG có vị trí mới. ` +
+        toast(`${t.name}: lượt đọc KHÔNG có vị trí mới. ` +
           (nt.last_seen_ts ? `Vị trí trên bản đồ vẫn từ ${fmtAgo(nt.last_seen_ts)}.`
                            : 'Chưa có vị trí nào cho thẻ này.'));
       else
@@ -305,7 +327,7 @@ $('#btnRefresh').onclick = async () => {
                : `Xong ${(r.results || []).length} thẻ.` +
                  (r.alerts && r.alerts.length ? ` ${r.alerts.length} cảnh báo.` : '')) +
           (later ? ` Còn ${later} thẻ để lượt sau.` : '') +
-          (noNew ? ` ⚠️ ${noNew} thẻ không có vị trí mới.` : ''));
+          (noNew ? ` ${noNew} thẻ không có vị trí mới.` : ''));
   } catch (e) { showError(e); }
   finally { setBusy(false); }
 };
@@ -334,10 +356,11 @@ function ensureMap() {
   return MAP;
 }
 
-function pinIcon(color, cls) {
+function pinIcon(color, cls, glyph) {
+  const g = glyph ? `<svg class="pin-g" aria-hidden="true"><use href="#${glyph}"/></svg>` : '';
   return L.divIcon({ className: '',
-    html: `<div class="pin ${cls || ''}" style="background:${color};color:${color}"></div>`,
-    iconSize: [16, 16], iconAnchor: [8, 8] });
+    html: `<div class="pin${glyph ? ' big' : ''} ${cls || ''}" style="background:${color};color:${color}">${g}</div>`,
+    iconSize: glyph ? [32, 32] : [16, 16], iconAnchor: glyph ? [16, 16] : [8, 8] });
 }
 function dotIcon(color, opacity) {
   return L.divIcon({ className: '',
@@ -386,9 +409,9 @@ function drawMap() {
       if (t.last_accuracy)
         L.circle([t.last_lat, t.last_lon], { radius: t.last_accuracy, color: col,
           weight: 1, opacity: .4, fillColor: col, fillOpacity: .07 }).addTo(LAYERS.items);
-      L.marker([t.last_lat, t.last_lon], { icon: pinIcon(col, stale ? 'stale' : '') })
+      L.marker([t.last_lat, t.last_lon], { icon: pinIcon(col, stale ? 'stale' : '', tagIcon(t)) })
         .bindPopup(`<b>${esc(t.name)}</b><br>` +
-          (stale ? `<span style="color:#d08b00;font-weight:650">⚠️ DỮ LIỆU CŨ — có thể không còn ở đây</span><br>` : '') +
+          (stale ? `<span style="color:#d08b00;font-weight:650">DỮ LIỆU CŨ — có thể không còn ở đây</span><br>` : '') +
           `${stale ? 'Lần cuối: ' : ''}${ZONE_STATE_TEXT[t.state] || ''}<br>` +
           `${fmtTime(t.last_seen_ts)} (${fmtAgo(t.last_seen_ts)})<br>` +
           (t.last_distance_m != null ? `cách tâm ${fmtDist(t.last_distance_m)}<br>` : '') +
@@ -472,13 +495,13 @@ async function drawTrack() {
     if (last.accuracy)
       L.circle(lc, { radius: last.accuracy, color: liveCol, weight: 1, opacity: .4,
         fillColor: liveCol, fillOpacity: .07 }).addTo(LAYERS.route);
-    L.marker(lc, { icon: pinIcon(liveCol, liveCls) })
+    L.marker(lc, { icon: pinIcon(liveCol, liveCls, tagIcon(t || trackState)) })
       .bindPopup(`<b>${esc(trackState.name)}</b><br>` +
-        (stale ? `<span style="color:#d08b00;font-weight:650">⚠️ DỮ LIỆU CŨ</span><br>` : '') +
+        (stale ? `<span style="color:#d08b00;font-weight:650">DỮ LIỆU CŨ</span><br>` : '') +
         `Mới nhất · ${fmtTime(last.ts)}<br>${fmtAgo(last.ts)}`)
       .addTo(LAYERS.route);
   } else if (t && t.last_lat != null) {
-    L.marker([t.last_lat, t.last_lon], { icon: pinIcon(liveCol, liveCls) }).addTo(LAYERS.route);
+    L.marker([t.last_lat, t.last_lon], { icon: pinIcon(liveCol, liveCls, tagIcon(t)) }).addTo(LAYERS.route);
     bounds.push(L.latLng(t.last_lat, t.last_lon).toBounds(240));
   }
 
@@ -756,6 +779,7 @@ function renderSettings() {
   pick($('#setRemind'), s.remind_every_minutes);
   pick($('#setStale'), s.stale_hours);
   pick($('#setHistory'), s.history_days);
+  $('#setOutside').value = s.outside_interval_minutes || 5;
   $('#setAccuracy').checked = !!s.use_accuracy;
   $('#setBack').checked = !!s.notify_back_inside;
 }
@@ -774,6 +798,13 @@ $('#setRemind').onchange = (e) => saveSetting({ remind_every_minutes: Number(e.t
 $('#setStale').onchange = (e) => saveSetting({ stale_hours: Number(e.target.value) });
 $('#setHistory').onchange = (e) => saveSetting({ history_days: Number(e.target.value) },
   Number(e.target.value) ? `Giữ lịch sử ${e.target.value} ngày.` : 'Giữ lịch sử không giới hạn (trần 20.000 điểm).');
+$('#setOutside').onchange = (e) => {
+  let v = Math.round(Number(e.target.value));
+  if (!Number.isFinite(v) || v < 1) v = 5;
+  v = Math.min(120, Math.max(2, v));   // sàn 2 phút, trần 120
+  e.target.value = v;
+  saveSetting({ outside_interval_minutes: v }, `Khi có thẻ ngoài vùng sẽ đọc lại mỗi ${v} phút.`);
+};
 $('#setAccuracy').onchange = (e) => saveSetting({ use_accuracy: e.target.checked });
 $('#setBack').onchange = (e) => saveSetting({ notify_back_inside: e.target.checked });
 

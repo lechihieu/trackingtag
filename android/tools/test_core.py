@@ -290,6 +290,168 @@ check("đăng xuất xong", r["ok"])
 check("đã xoá token", not jj(core.auth_status())["aas_token"])
 check("lõi vẫn chạy sau khi đăng xuất", jj(core.snapshot())["ok"])
 
+# ================================================================== 7. chống báo cáo rác (lỗi 1000km)
+print("\n7. Chống báo cáo rác và không kéo lùi vị trí")
+
+# (a) toạ độ (0,0) rác không được chọn làm vị trí
+fresh_db()
+cfg = seed(150, state="inside")
+con = store.db()
+tag = cfg["tags"][0]
+zones.evaluate(cfg, con, tag, [report(*HOME, ts=NOW)])
+zones.evaluate(cfg, con, tag, [report(0.0, 0.0, ts=NOW + 60)])
+check("bỏ toạ độ (0,0) rác → giữ vị trí cũ",
+      abs((tag["last_lat"] or 0) - HOME[0]) < 1e-6)
+
+# (b) toạ độ ngoài miền (lat > 90) bị loại
+zones.evaluate(cfg, con, tag, [report(999.0, 106.7, ts=NOW + 70)])
+check("bỏ toạ độ ngoài miền → giữ vị trí cũ",
+      abs((tag["last_lat"] or 0) - HOME[0]) < 1e-6)
+
+# (c) gói chỉ có điểm CŨ hơn điểm đã lưu → không kéo ghim về chỗ cũ ở xa
+fresh_db()
+cfg = seed(150, state="inside")
+con = store.db()
+tag = cfg["tags"][0]
+zones.evaluate(cfg, con, tag, [report(*HOME, ts=NOW + 200)])
+before = tag["last_lat"]
+r = zones.evaluate(cfg, con, tag, [report(21.028, 105.834, ts=NOW + 100)])  # Hà Nội, ts cũ hơn
+check("gói chỉ có điểm cũ hơn → không kéo ghim lùi về điểm xa",
+      abs(tag["last_lat"] - before) < 1e-6 and "Giữ vị trí đang hiện" in r["message"])
+
+# (d) thẻ thật sự đi xa (điểm MỚI hợp lệ) vẫn được nhận — không lọc nhầm
+r = zones.evaluate(cfg, con, tag, [report(16.047, 108.206, ts=NOW + 7200)])  # Đà Nẵng, ts mới
+check("thẻ đi xa thật (điểm mới hợp lệ) → vẫn cập nhật, không coi là rác",
+      abs(tag["last_lat"] - 16.047) < 1e-6 and tag["state"] == "outside")
+
+# (e) mốc ts bị đầu độc bởi giá trị tương lai → tự chữa, báo cáo thật lại nhận được
+fresh_db()
+cfg = seed(150, state="inside")
+con = store.db()
+tag = cfg["tags"][0]
+tag["last_seen_ts"] = NOW + 10 ** 9
+tag["last_eval_ts"] = NOW + 10 ** 9
+zones.evaluate(cfg, con, tag, [report(*HOME, ts=NOW + 300)])
+check("mốc ts tương lai bị đầu độc → tự chữa",
+      tag["last_seen_ts"] < NOW + 10 ** 8 and abs(tag["last_lat"] - HOME[0]) < 1e-6)
+
+# (f) hoà mốc thời gian → báo cáo own (máy mình) thắng
+fresh_db()
+cfg = seed(150, state="inside")
+con = store.db()
+tag = cfg["tags"][0]
+zones.evaluate(cfg, con, tag, [
+    report(21.028, 105.834, ts=NOW, own=False),   # xa, không own
+    report(*HOME, ts=NOW, own=True),              # nhà, own
+])
+check("hoà mốc thời gian → báo cáo own thắng",
+      abs(tag["last_lat"] - HOME[0]) < 1e-6)
+
+# ================================================================== 8. vòng đọc nhanh khi ngoài vùng
+print("\n8. Đọc nhanh khi có thẻ ngoài vùng")
+fresh_db()
+core._secret_set("aas_token", "x" * 40)
+core._secret_set("username", "thu@example.com")
+core._secret_set("shared_key", "ab" * 16)
+
+cfg = store.load_config()
+cfg["tags"] = [
+    store._fill_tag({"id": "A", "name": "Thẻ A", "enabled": True, "state": "inside",
+                     "zone": {"name": "Nhà", "lat": HOME[0], "lon": HOME[1], "radius_m": 150}}),
+    store._fill_tag({"id": "B", "name": "Thẻ B", "enabled": True, "state": "inside",
+                     "zone": {"name": "Nhà", "lat": HOME[0], "lon": HOME[1], "radius_m": 150}}),
+]
+cfg["gap_seconds"] = 0.01   # 0 bị coi là "dùng mặc định 15s"; đặt số nhỏ cho test chạy nhanh
+store.save_config(cfg)
+
+POS = {"A": [report(*HOME, acc=10, ts=NOW + 1)],
+       "B": [report(*HOME, acc=10, ts=NOW + 1)]}
+CALLED = []
+
+
+def pos_locate(canonic_id, timeout, as_android=True, limit=20):
+    CALLED.append(canonic_id)
+    return POS.get(canonic_id, [])
+
+
+core._locate = pos_locate
+
+r = jj(core.run_cycle())
+check("mặc định chu kỳ đọc nhanh là 5 phút", r.get("outside_interval_minutes") == 5)
+check("ai cũng trong vùng → any_outside False", r.get("any_outside") is False)
+
+POS["A"] = [report(10.80, 106.7009, acc=20, ts=NOW + 120)]   # ~2,6 km, ra ngoài
+r = jj(core.run_cycle())
+check("A ra ngoài → any_outside True", r.get("any_outside") is True)
+
+CALLED.clear()
+r = jj(core.run_cycle(outside_only=True))
+check("vòng nhanh chỉ đọc lại thẻ đang ngoài vùng", CALLED == ["A"], f"đã gọi {CALLED}")
+check("vòng nhanh vẫn giữ any_outside True", r.get("any_outside") is True)
+
+POS["A"] = [report(*HOME, acc=10, ts=NOW + 240)]             # A về vùng
+r = jj(core.run_cycle(outside_only=True))
+check("A về vùng → any_outside False", r.get("any_outside") is False)
+check("A về vùng → báo đã về", any(a["kind"] == "inside" for a in r["alerts"]))
+
+CALLED.clear()
+r = jj(core.run_cycle(outside_only=True))
+check("vòng nhanh khi không còn thẻ ngoài vùng → rỗng, báo đúng",
+      r.get("any_outside") is False and not r.get("results") and "Không còn thẻ" in r.get("note", ""))
+check("vòng nhanh rỗng thì không gọi Google", CALLED == [])
+
+jj(core.set_settings(json.dumps({"outside_interval_minutes": 3})))
+check("đổi chu kỳ đọc nhanh được", jj(core.run_cycle()).get("outside_interval_minutes") == 3)
+jj(core.set_settings(json.dumps({"outside_interval_minutes": -9})))
+check("số âm → kẹp còn tối thiểu 2", jj(core.run_cycle()).get("outside_interval_minutes") == 2)
+
+# config bị sửa tay thành chuỗi → không được làm sập mọi lượt đọc, về mặc định 5
+jj(core.set_settings(json.dumps({"outside_interval_minutes": "abc"})))
+r = jj(core.run_cycle())
+check("config hỏng (chuỗi) → không sập, về mặc định 5",
+      r.get("ok") and r.get("outside_interval_minutes") == 5)
+jj(core.set_settings(json.dumps({"outside_interval_minutes": 5})))
+
+# thẻ ngoài vùng nhưng MẤT TIN lâu (hết pin/mất sóng) → lùi về nhịp thường (any_outside False)
+cfg = store.load_config()
+cfg["stale_hours"] = 6
+for t in cfg["tags"]:
+    if t["id"] == "A":
+        t["state"] = "outside"; t["last_seen_ts"] = NOW - 7 * 3600   # 7h > 6h
+store.save_config(cfg)
+POS["A"] = []
+r = jj(core.run_cycle(outside_only=True))
+check("thẻ ngoài vùng nhưng mất tin lâu → lùi nhịp (any_outside False)",
+      r.get("any_outside") is False)
+
+# thẻ ngoài vùng CÒN tin gần đây → vẫn bám nhịp nhanh (any_outside True)
+cfg = store.load_config()
+for t in cfg["tags"]:
+    if t["id"] == "A":
+        t["state"] = "outside"; t["last_seen_ts"] = NOW - 60
+store.save_config(cfg)
+POS["A"] = [report(10.80, 106.7009, acc=20, ts=NOW + 500)]
+r = jj(core.run_cycle(outside_only=True))
+check("thẻ ngoài vùng còn tin mới → vẫn bám nhịp nhanh (any_outside True)",
+      r.get("any_outside") is True)
+
+# lỗi đăng nhập giữa lượt → dừng vòng nhanh (khỏi bắn thông báo mỗi vài phút)
+_saved_locate = core._locate
+
+
+def auth_locate(canonic_id, timeout, as_android=True, limit=20):
+    raise core.AuthNeeded("token hết hạn giữa lượt")
+
+
+core._locate = auth_locate
+r = jj(core.run_cycle())
+check("lỗi đăng nhập giữa lượt → any_outside False + có cảnh báo auth",
+      r.get("any_outside") is False and any(a["kind"] == "auth" for a in r.get("alerts", [])))
+core._locate = _saved_locate
+
+for t in list(jj(core.snapshot())["tags"]):
+    core.remove_tag(t["id"])
+
 # ================================================================== tổng kết
 print(f"\n{'=' * 52}\n{len(PASS)}/{len(PASS) + len(FAIL)} đạt")
 if FAIL:

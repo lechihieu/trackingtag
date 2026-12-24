@@ -103,7 +103,7 @@ object Notifier {
     fun test(ctx: Context) {
         fire(ctx, JSONObject()
             .put("kind", "outside")
-            .put("title", "⚠️ Thông báo thử")
+            .put("title", "Thông báo thử")
             .put("body", "Cảnh báo thật sẽ trông như thế này: thẻ ra khỏi vùng, " +
                     "kèm khoảng cách tới tâm vùng và nút mở bản đồ.")
             .put("url", "https://www.google.com/maps/search/?api=1&query=10.7769,106.7009")
