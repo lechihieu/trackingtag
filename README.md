@@ -31,8 +31,9 @@ warranty**, and carries real risks. Do not install it unless you understand them
    2FA.** Never use your main Google account. Treat the device as holding a credential.
 
 3. **Not on the Play Store.** Google Play will not accept an app that uses its private
-   APIs this way. You install it by building from source and sideloading. That is your
-   decision and your risk. This project will not be published to any app store.
+   APIs this way, and it will not be published to any app store. You install it either by
+   downloading the signed APK from [Releases](../../releases) and sideloading it, or by
+   building from source. Either way, that is your decision and your risk.
 
 4. **Reliability is best-effort only — do NOT rely on it for anything that matters.**
    A tag only gets a fresh position when *some* Android phone running Find Hub happens
@@ -116,6 +117,22 @@ A fuller architecture write-up (layers, the locate cycle, login, zones, backgrou
 library patches) is in [`docs/kien-truc-android.md`](docs/kien-truc-android.md) — the
 diagrams render on GitHub. An interactive version is
 [`docs/kien-truc-android.html`](docs/kien-truc-android.html).
+
+## Install (prebuilt APK)
+
+A signed APK is attached to each [GitHub Release](../../releases). Download
+`app-release.apk` from the latest release and install it on Android — you must allow
+"install unknown apps" for your browser or file manager. To get update notifications, add
+this repo to [Obtainium](https://github.com/ImranR98/Obtainium), which watches the
+Releases page.
+
+The APK is signed with the author's **own** key (not Google Play):
+`CN=Finder Tag`, SHA-256
+`2fbb567d9531d0796c3e8de1f3db8547045ee8004fe4d2c90e4c51278a17490f`. It is **not** on any
+app store. Read the warnings above first — above all, sign in with a **separate Google
+account**.
+
+Prefer to build it yourself? See **Build** below.
 
 ## Build
 

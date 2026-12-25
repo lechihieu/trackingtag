@@ -160,6 +160,37 @@ const askConfirm = (title, body, opts = {}) =>
 const askPrompt = (title, body, placeholder) =>
   uiModal({ title, body, input: '', placeholder });
 
+// Cảnh báo hiện MỘT LẦN khi mở app lần đầu. Nhắc rõ app không chính thức, dùng cơ
+// chế không được Google hỗ trợ, và giữ khoá đăng nhập đặc quyền cao ngay trên máy —
+// nên dùng tài khoản phụ. Lưu cờ đã-đọc trong localStorage (WebView đã bật DOM
+// storage). Không huỷ được bằng nút Huỷ hay bấm nền: buộc đọc rồi mới vào app.
+const DISCLAIMER_KEY = 'ft_disclaimer_ack_v1';
+function maybeShowDisclaimer() {
+  try { if (localStorage.getItem(DISCLAIMER_KEY) === '1') return; } catch (e) { /* storage tắt: cứ hiện */ }
+  const ov = document.createElement('div');
+  ov.className = 'modal';
+  ov.style.zIndex = '2100';   // trên cả màn khởi động (#boot=1900) lẫn toast (2000)
+  ov.innerHTML = `<div class="modal-box" role="dialog" aria-modal="true">
+    <h3>Trước khi dùng</h3>
+    <p><b>Finder Tag là app không chính thức.</b> App đọc vị trí thẻ qua mạng Find Hub
+    của Google bằng cách <b>Google không hỗ trợ</b>, nên có thể ngừng chạy bất cứ lúc
+    nào nếu Google thay đổi.<br><br>
+    Để đọc được vị trí, app lưu <b>khoá đăng nhập đặc quyền cao</b> của tài khoản Google
+    ngay trên máy này; khoá đó truy cập được nhiều dịch vụ Google của bạn. Vì vậy:<br>
+    · Nên đăng nhập bằng một <b>tài khoản Google phụ</b>, không phải tài khoản chính.<br>
+    · Đừng dùng app để theo dõi người khác, hay cho việc cần độ tin cậy cao (an toàn
+    xe cộ, con người).<br><br>
+    Mã nguồn công khai, giấy phép GPL-3.0. Bạn tự chịu trách nhiệm khi sử dụng.</p>
+    <div class="modal-acts">
+      <button class="btn ok">Tôi đã hiểu</button>
+    </div></div>`;
+  document.body.appendChild(ov);
+  ov.querySelector('.ok').onclick = () => {
+    try { localStorage.setItem(DISCLAIMER_KEY, '1'); } catch (e) { /* bỏ qua */ }
+    ov.remove();
+  };
+}
+
 // =================================================================== điều hướng
 function go(v) {
   $$('#tabs button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
@@ -193,6 +224,17 @@ function tagIcon(t) {
   ];
   for (const [re, ic] of rules) if (re.test(s)) return ic;
   return 'ic-tag';
+}
+
+// Nguồn của một vị trí. Google Find Hub lấy vị trí theo 2 cách: do CHÍNH thiết bị
+// của bạn báo (điện thoại của bạn bắt được thẻ qua Bluetooth, hoặc với "thẻ" là
+// điện thoại thì nó tự báo vị trí của nó), hay do một máy Android lạ ở gần trong
+// mạng cộng đồng Find Hub báo hộ. Google không cho biết cụ thể là máy nào.
+// Trả về hậu tố kèm dấu phân cách để ghép vào dòng mô tả, hoặc '' nếu không rõ.
+function ownSuffix(own, sep) {
+  const s = own === true ? 'thiết bị của bạn báo'
+    : own === false ? 'qua mạng Find Hub' : '';
+  return s ? (sep || ' · ') + s : '';
 }
 
 // =================================================================== màn hình THẺ
@@ -232,7 +274,7 @@ function renderTags() {
           <div class="tag-name">${esc(t.name || t.id.slice(0, 8))}</div>
           <div class="tag-sub">Vị trí mới nhất: ${fmtAgo(t.last_seen_ts)}${
             t.last_seen_ts ? ' · ' + fmtTime(t.last_seen_ts) : ''}${
-            t.last_own ? ' · do máy này báo' : ''}</div>
+            ownSuffix(t.last_own)}</div>
         </div>
         <label class="sw"><input type="checkbox" data-act="toggle" ${t.enabled ? 'checked' : ''}><i></i></label>
       </div>
@@ -483,7 +525,7 @@ async function drawTrack() {
       .bindPopup(`<b>${fmtTime(p.ts)}</b><br>${fmtAgo(p.ts)}` +
         (p.semantic ? '<br>' + esc(p.semantic) : '') +
         (p.accuracy ? '<br>sai số ±' + fmtDist(p.accuracy) : '') +
-        (p.own ? '<br>máy này báo' : ''))
+        ownSuffix(p.own, '<br>'))
       .addTo(LAYERS.route);
   });
   if (pts.length > 1)
@@ -671,7 +713,7 @@ async function openHist(t) {
         <div class="ev-t">${fmtTime(p.ts)}<span>${fmtAgo(p.ts)}</span></div>
         <div class="ev-m">${where}${p.accuracy ? ' · ±' + fmtDist(p.accuracy) : ''}${
           p.distance_m != null ? ' · cách tâm ' + fmtDist(p.distance_m) : ''}${
-          p.own ? ' · máy này báo' : ''}</div>
+          ownSuffix(p.own)}</div>
         <div class="tag-body">${st}</div></div>`;
     }).join('');
   } catch (e) {
@@ -947,5 +989,6 @@ async function refresh() {
 window.__refresh = refresh;
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+maybeShowDisclaimer();
 refresh();
 setInterval(() => { if (!document.hidden) refresh(); }, 60000);
