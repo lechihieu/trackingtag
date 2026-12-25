@@ -947,13 +947,13 @@ def track(tag_id, hours=72):
     con = store.db()
     try:
         rows = con.execute(
-            "SELECT ts, lat, lon, accuracy, own, zone_state, semantic, distance_m"
+            "SELECT ts, lat, lon, accuracy, own, status, zone_state, semantic, distance_m"
             " FROM locations WHERE tag_id=? AND ts>=? AND lat IS NOT NULL AND lon IS NOT NULL"
             " ORDER BY ts ASC",
             (tag_id, since)).fetchall()
     finally:
         con.close()
-    cols = ("ts", "lat", "lon", "accuracy", "own", "zone_state", "semantic", "distance_m")
+    cols = ("ts", "lat", "lon", "accuracy", "own", "status", "zone_state", "semantic", "distance_m")
     return _ok(points=[dict(zip(cols, r)) for r in rows], hours=hours, since=since)
 
 

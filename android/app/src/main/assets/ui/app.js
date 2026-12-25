@@ -226,14 +226,16 @@ function tagIcon(t) {
   return 'ic-tag';
 }
 
-// Nguồn của một vị trí. Google Find Hub lấy vị trí theo 2 cách: do CHÍNH thiết bị
-// của bạn báo (điện thoại của bạn bắt được thẻ qua Bluetooth, hoặc với "thẻ" là
-// điện thoại thì nó tự báo vị trí của nó), hay do một máy Android lạ ở gần trong
-// mạng cộng đồng Find Hub báo hộ. Google không cho biết cụ thể là máy nào.
+// Nguồn của một vị trí, suy từ TRƯỜNG status của báo cáo (KHÔNG dùng cờ isOwnReport
+// vì nó không đáng tin — Google đặt own=true cho cả báo cáo tổng hợp). Vị trí một
+// thẻ thụ động đến từ: một máy Android lạ đi ngang bắt được thẻ (CROWDSOURCED),
+// hoặc trung bình nhiều lần thấy như vậy — tính trên máy chủ sở hữu rồi tải ngược
+// lên (AGGREGATED), hoặc lần thấy gần nhất đã lưu (LAST_KNOWN, có thể đã cũ).
 // Trả về hậu tố kèm dấu phân cách để ghép vào dòng mô tả, hoặc '' nếu không rõ.
-function ownSuffix(own, sep) {
-  const s = own === true ? 'thiết bị của bạn báo'
-    : own === false ? 'qua mạng Find Hub' : '';
+function srcSuffix(status, sep) {
+  const s = status === 'CROWDSOURCED' ? 'máy gần đó vừa thấy'
+    : status === 'AGGREGATED' ? 'tổng hợp từ máy gần đó'
+    : status === 'LAST_KNOWN' ? 'vị trí biết gần nhất' : '';
   return s ? (sep || ' · ') + s : '';
 }
 
@@ -274,7 +276,7 @@ function renderTags() {
           <div class="tag-name">${esc(t.name || t.id.slice(0, 8))}</div>
           <div class="tag-sub">Vị trí mới nhất: ${fmtAgo(t.last_seen_ts)}${
             t.last_seen_ts ? ' · ' + fmtTime(t.last_seen_ts) : ''}${
-            ownSuffix(t.last_own)}</div>
+            srcSuffix(t.last_status)}</div>
         </div>
         <label class="sw"><input type="checkbox" data-act="toggle" ${t.enabled ? 'checked' : ''}><i></i></label>
       </div>
@@ -525,7 +527,7 @@ async function drawTrack() {
       .bindPopup(`<b>${fmtTime(p.ts)}</b><br>${fmtAgo(p.ts)}` +
         (p.semantic ? '<br>' + esc(p.semantic) : '') +
         (p.accuracy ? '<br>sai số ±' + fmtDist(p.accuracy) : '') +
-        ownSuffix(p.own, '<br>'))
+        srcSuffix(p.status, '<br>'))
       .addTo(LAYERS.route);
   });
   if (pts.length > 1)
@@ -713,7 +715,7 @@ async function openHist(t) {
         <div class="ev-t">${fmtTime(p.ts)}<span>${fmtAgo(p.ts)}</span></div>
         <div class="ev-m">${where}${p.accuracy ? ' · ±' + fmtDist(p.accuracy) : ''}${
           p.distance_m != null ? ' · cách tâm ' + fmtDist(p.distance_m) : ''}${
-          ownSuffix(p.own)}</div>
+          srcSuffix(p.status)}</div>
         <div class="tag-body">${st}</div></div>`;
     }).join('');
   } catch (e) {

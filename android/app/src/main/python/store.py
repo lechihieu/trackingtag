@@ -48,6 +48,7 @@ TAG_DEFAULTS = {
     "last_distance_m": None,
     "last_semantic": "",
     "last_own": None,
+    "last_status": None,
     "missing": False,
 }
 

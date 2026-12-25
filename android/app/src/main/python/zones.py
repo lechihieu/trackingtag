@@ -121,6 +121,7 @@ def evaluate(cfg, con, tag, reports, now=None):
     tag["last_lon"] = latest["lon"]
     tag["last_accuracy"] = latest.get("accuracy")
     tag["last_own"] = bool(latest.get("own"))
+    tag["last_status"] = latest.get("status") or ""
 
     if not has_zone:
         tag["last_distance_m"] = None
