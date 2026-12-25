@@ -165,6 +165,14 @@ const askPrompt = (title, body, placeholder) =>
 // nên dùng tài khoản phụ. Lưu cờ đã-đọc trong localStorage (WebView đã bật DOM
 // storage). Không huỷ được bằng nút Huỷ hay bấm nền: buộc đọc rồi mới vào app.
 const DISCLAIMER_KEY = 'ft_disclaimer_ack_v1';
+
+// khối "mời ly cà phê" (tuỳ tâm) — dùng chung cho thông báo lần-đầu và màn Cài đặt
+function donateBlock() {
+  return `<div class="donate">
+    <img class="qr" src="donate-qr.svg" alt="VietQR TPBank 0350 9540 701 LE CHI HIEU">
+    <div class="donate-bank">TPBank · 0350 9540 701 · LE CHI HIEU</div>
+  </div>`;
+}
 function maybeShowDisclaimer() {
   try { if (localStorage.getItem(DISCLAIMER_KEY) === '1') return; } catch (e) { /* storage tắt: cứ hiện */ }
   const ov = document.createElement('div');
@@ -181,6 +189,10 @@ function maybeShowDisclaimer() {
     · Đừng dùng app để theo dõi người khác, hay cho việc cần độ tin cậy cao (an toàn
     xe cộ, con người).<br><br>
     Mã nguồn công khai, giấy phép GPL-3.0. Bạn tự chịu trách nhiệm khi sử dụng.</p>
+    <hr class="sep">
+    <p class="donate-invite">App miễn phí, mã nguồn mở. Nếu thấy hữu ích,
+    mời tác giả ly cà phê — hoàn toàn tuỳ tâm.</p>
+    ${donateBlock()}
     <div class="modal-acts">
       <button class="btn ok">Tôi đã hiểu</button>
     </div></div>`;
