@@ -398,7 +398,8 @@ const TILES = {
   sat: ['https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&hl=vi',
     'Ảnh vệ tinh: Google'],
 };
-const STATE_COL = { outside: '#ff5a5f', inside: '#3ddc97', uncertain: '#ffb020', unknown: '#8b93a3' };
+// unknown (chưa đặt vùng / chưa rõ) = xanh dương "đang theo dõi"; xám (STALE_COL) chỉ dành cho mất tín hiệu
+const STATE_COL = { outside: '#ff5a5f', inside: '#3ddc97', uncertain: '#ffb020', unknown: '#4c8dff' };
 const stateCol = (s) => STATE_COL[s] || STATE_COL.unknown;
 
 function ensureMap() {
